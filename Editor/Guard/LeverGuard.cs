@@ -102,11 +102,17 @@ namespace WebSlim.BuildLevers.Guard
 
             foreach (var entry in deny)
             {
+                // Summed per pattern, not per path: a budget is about how much of the build this
+                // pattern still accounts for, and two matching paths each under it are not a pass.
                 var matches = packed.Where(pair => entry.Matches(pair.Key)).ToArray();
+                var total = matches.Sum(pair => pair.Value);
+
+                if (total <= entry.MaxPackedBytes)
+                    continue;
 
                 foreach (var match in matches)
                     violations.Add(new GuardViolation(entry.Pattern, entry.LeverId, entry.Reason,
-                        match.Key, match.Value));
+                        match.Key, match.Value, entry.MaxPackedBytes));
             }
 
             return violations;

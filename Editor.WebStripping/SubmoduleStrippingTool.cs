@@ -33,7 +33,18 @@ namespace WebSlim.BuildLevers.WebStripping
         public static void BuildForStripping()
         {
             _PrepareForStripping();
-            WebSlimBuild.Run();
+
+            try
+            {
+                WebSlimBuild.Run();
+            }
+            finally
+            {
+                // Cleared here, not by the strip pass: those are separate editor sessions in
+                // batchmode, and an interactive editor must not carry the symbols into the next
+                // ordinary build.
+                WebSlimSession.KeepDebugSymbols = false;
+            }
         }
 
         [MenuItem("Tools/WebSlim/Submodule Stripping/Build + Add Profiling")]
@@ -42,8 +53,18 @@ namespace WebSlim.BuildLevers.WebStripping
             var log = new WebSlimLog();
 
             _PrepareForStripping();
+            var built = false;
 
-            if (WebSlimBuild.Run() == null)
+            try
+            {
+                built = WebSlimBuild.Run() != null;
+            }
+            finally
+            {
+                WebSlimSession.KeepDebugSymbols = false;
+            }
+
+            if (built == false)
                 return;
 
             var build = _Build(log);
@@ -132,6 +153,7 @@ namespace WebSlim.BuildLevers.WebStripping
 
             // The Embedded symbols the strip pass needs would otherwise leak into the next build
             // (+2.2 MB of wasm), so the release value goes back as soon as they are spent.
+            WebSlimSession.KeepDebugSymbols = false;
             PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
             AssetDatabase.SaveAssets();
 
@@ -162,6 +184,8 @@ namespace WebSlim.BuildLevers.WebStripping
 
         private static void _PrepareForStripping()
         {
+            // L1 runs as a build callback and would set the symbols back to Off mid-build.
+            WebSlimSession.KeepDebugSymbols = true;
             PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Embedded;
             PlayerSettings.WebGL.enableSubmoduleStrippingCompatibility = true;
             AssetDatabase.SaveAssets();

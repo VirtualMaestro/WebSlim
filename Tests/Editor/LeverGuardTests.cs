@@ -60,6 +60,29 @@ namespace WebSlim.BuildLevers.Tests
         }
 
         [Test]
+        public void ByteBudget_PassesUnderAndFailsOver()
+        {
+            // The measured case: Resources/unity_builtin_extra does not leave the build, because an
+            // ordinary project also uses built-in assets that live in it. 538,829 B with L5 off,
+            // 6,476 B with it on — so the honest claim is a budget, not absence.
+            var deny = new[]
+            {
+                new DenyListEntry("*unity_builtin_extra*", "L5", "cubemap removed", maxPackedBytes: 65536)
+            };
+
+            var under = new Dictionary<string, long> { ["Resources/unity_builtin_extra"] = 6476 };
+            var over = new Dictionary<string, long> { ["Resources/unity_builtin_extra"] = 538829 };
+
+            Assert.That(LeverGuard.FindViolations(under, deny), Is.Empty,
+                "A container that shipped for more than one reason must not fail the build for the " +
+                "kilobytes the lever never claimed.");
+            Assert.That(LeverGuard.FindViolations(over, deny).Count, Is.EqualTo(1));
+            Assert.That(LeverGuard.FindViolations(over, deny)[0].Describe("Skybox"),
+                Does.Contain("65,536"),
+                "The message has to say what was promised, or the number in it means nothing.");
+        }
+
+        [Test]
         public void ViolationMessage_NamesLeverAndAsset()
         {
             var violation = new GuardViolation("*Default-Skybox*", "L5", "skybox lever removed it",

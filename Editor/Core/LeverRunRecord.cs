@@ -25,6 +25,7 @@ namespace WebSlim.BuildLevers.Core
         [SerializeField] private List<string> denyPatterns = new List<string>();
         [SerializeField] private List<string> denyOwners = new List<string>();
         [SerializeField] private List<string> denyReasons = new List<string>();
+        [SerializeField] private List<long> denyBudgets = new List<long>();
         [SerializeField] private List<string> notes = new List<string>();
         [SerializeField] private bool guardEnabled = true;
 
@@ -50,7 +51,8 @@ namespace WebSlim.BuildLevers.Core
                 for (var i = 0; i < denyPatterns.Count; i++)
                     entries.Add(new DenyListEntry(denyPatterns[i],
                         i < denyOwners.Count ? denyOwners[i] : "user",
-                        i < denyReasons.Count ? denyReasons[i] : string.Empty));
+                        i < denyReasons.Count ? denyReasons[i] : string.Empty,
+                        i < denyBudgets.Count ? denyBudgets[i] : 0));
 
                 return entries;
             }
@@ -114,6 +116,9 @@ namespace WebSlim.BuildLevers.Core
 
                 if (i < denyReasons.Count)
                     denyReasons.RemoveAt(i);
+
+                if (i < denyBudgets.Count)
+                    denyBudgets.RemoveAt(i);
             }
         }
 
@@ -122,6 +127,7 @@ namespace WebSlim.BuildLevers.Core
             denyPatterns.Add(entry.Pattern);
             denyOwners.Add(entry.LeverId);
             denyReasons.Add(entry.Reason);
+            denyBudgets.Add(entry.MaxPackedBytes);
         }
 
         public bool Save(string path)

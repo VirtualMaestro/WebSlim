@@ -35,12 +35,25 @@ namespace WebSlim.BuildLevers.Tests
         {
             var lever = new SkyboxLever(new FakeScenes(new SceneFacts("Assets/A.unity", true,
                 hasSkybox: true, hasLightingData: true, hasBakedLightingData: false,
-                hasSkyboxCamera: true, hasReflectionProbe: false)));
+                hasSkyboxCamera: true, hasReflectionProbe: false, hasCustomSkybox: true)));
 
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(
-                "L5 skipped.*clears to the skybox"));
+                "L5 skipped.*skybox the project chose"));
 
             Assert.That(lever.IsSupported(_Context()), Is.False);
+        }
+
+        [Test]
+        public void SceneWithSkyboxCameraButTheDefaultSkybox_IsSupported()
+        {
+            // The case that matters, and the one a stricter rule got wrong: every scene Unity
+            // creates has a camera clearing to the built-in Default-Skybox nobody chose. Refusing
+            // there refuses on every default project, which is precisely where the lever pays.
+            var lever = new SkyboxLever(new FakeScenes(new SceneFacts("Assets/A.unity", true,
+                hasSkybox: true, hasLightingData: true, hasBakedLightingData: false,
+                hasSkyboxCamera: true, hasReflectionProbe: false, hasCustomSkybox: false)));
+
+            Assert.That(lever.IsSupported(_Context()), Is.True);
         }
 
         [Test]

@@ -22,7 +22,16 @@ namespace WebSlim.BuildLevers.Guard
         /// <summary>Why this asset is expected to be gone, in a sentence the failure message can print.</summary>
         public string Reason { get; }
 
-        public DenyListEntry(string pattern, string leverId, string reason)
+        /// <summary>
+        /// The most packed bytes this path may still account for. Zero means "must be absent",
+        /// which is the usual claim. A positive budget is for a container that ships for more than
+        /// one reason: <c>Resources/unity_builtin_extra</c> holds the skybox cubemap L5 removes and
+        /// also a handful of built-in assets an ordinary project legitimately uses, so the honest
+        /// claim is not "it is gone" but "it is down to a few kilobytes".
+        /// </summary>
+        public long MaxPackedBytes { get; }
+
+        public DenyListEntry(string pattern, string leverId, string reason, long maxPackedBytes = 0)
         {
             if (string.IsNullOrWhiteSpace(pattern))
                 throw new ArgumentException("A deny-list entry needs a pattern.", nameof(pattern));
@@ -30,9 +39,14 @@ namespace WebSlim.BuildLevers.Guard
             if (string.IsNullOrWhiteSpace(leverId))
                 throw new ArgumentException("A deny-list entry needs an owning lever id.", nameof(leverId));
 
+            if (maxPackedBytes < 0)
+                throw new ArgumentOutOfRangeException(nameof(maxPackedBytes), maxPackedBytes,
+                    "A byte budget cannot be negative.");
+
             Pattern = pattern;
             LeverId = leverId;
             Reason = reason ?? string.Empty;
+            MaxPackedBytes = maxPackedBytes;
         }
 
         /// <summary>

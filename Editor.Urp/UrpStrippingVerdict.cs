@@ -52,6 +52,11 @@ namespace WebSlim.BuildLevers.Urp
             {
                 log.Info($"L3 removed {stripped.Length} URP resource container(s): " +
                     $"{string.Join(", ", stripped)}.");
+
+                // L3 declares nothing the guard can check, so the container list is the only
+                // record of what it did.
+                record.Note($"L3 removed {stripped.Length} container(s): {string.Join(", ", stripped)}");
+                record.Save(LeverRunRecord.DefaultPath);
                 return;
             }
 

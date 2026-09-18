@@ -52,6 +52,7 @@ namespace WebSlim.BuildLevers.Reporting
             _AppendHeader(text, summary);
             var onDisk = _AppendOutputFiles(text, summary.outputPath);
             _AppendPackedAssets(text, index);
+            _AppendGraphicsSettingsStripping(text);
 
             var markdown = text.ToString();
 
@@ -247,6 +248,32 @@ namespace WebSlim.BuildLevers.Reporting
             foreach (var entry in index.Largest(TopAssetCount))
                 text.AppendLine($"| `{entry.Key}` | {_Format((ulong)entry.Value)} |");
 
+            text.AppendLine();
+        }
+
+        /// <summary>
+        /// SRP Core dumps which IRenderPipelineGraphicsSettings survived stripping into Temp/, and
+        /// Temp/ is wiped when a batchmode editor quits — so the dump is copied into the report.
+        /// This is the evidence L3 is judged on (DEC-006): the tool verifies its own effect rather
+        /// than trusting settings.
+        /// </summary>
+        private static void _AppendGraphicsSettingsStripping(StringBuilder text)
+        {
+            const string dumpPath = "Temp/graphics-settings-stripping.json";
+
+            text.AppendLine("## Graphics settings stripping (SRP Core dump)");
+            text.AppendLine();
+
+            if (File.Exists(dumpPath) == false)
+            {
+                text.AppendLine($"`{dumpPath}` was not written by this build.");
+                text.AppendLine();
+                return;
+            }
+
+            text.AppendLine("```json");
+            text.AppendLine(File.ReadAllText(dumpPath).TrimEnd());
+            text.AppendLine("```");
             text.AppendLine();
         }
 

@@ -1,9 +1,6 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using UnityEditor;
-using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using WebSlim.BuildLevers.Core;
@@ -84,23 +81,25 @@ namespace WebSlim.BuildLevers.Urp
         internal static bool CanStripVrs(bool targetsWebGpu) => targetsWebGpu == false;
 
         /// <summary>
-        /// Gathered from the container assets themselves at build time rather than hard-coded: the
-        /// contents of these containers moved between URP 17.3 and 17.6, and a hard-coded list
-        /// would have gone stale silently — which is the exact failure this package exists to stop.
+        /// Empty, and measured rather than assumed.
+        /// <para>
+        /// The obvious claim — "the assets these containers referenced must now be absent" — is
+        /// false. On URP 17.6 all three containers are genuinely removed (the strippers say so, and
+        /// Core's stripping dump agrees), and <c>HDRDebugView.shader</c>,
+        /// <c>DebugReplacement.shader</c>, the three <c>Shaders/XR/*</c> shaders and the two VRS
+        /// shaders still ship: they have a second referrer. RISK-008 predicted exactly this for the
+        /// debug shaders — <c>UniversalRenderPipelineDebugShaders.isAvailableInPlayerBuild</c> is
+        /// <c>#if DEVELOPMENT_BUILD || UNITY_EDITOR</c>, which is evaluated in the Editor at build
+        /// time and is therefore always true.
+        /// </para>
+        /// <para>
+        /// Removing a container does not imply the absence of what it referenced, so L3 declares
+        /// nothing and is judged on the containers it removed instead. This was found by the guard
+        /// failing a build, which is the whole point of it.
+        /// </para>
         /// </summary>
-        public IEnumerable<DenyListEntry> ExpectedAbsent(WebSlimContext context)
-        {
-            foreach (var path in _ReferencedAssetPaths<UniversalRenderPipelineRuntimeXRResources>()
-                .Concat(_ReferencedAssetPaths<UniversalRenderPipelineDebugShaders>())
-                .Concat(TargetsWebGpu
-                    ? Enumerable.Empty<string>()
-                    : _ReferencedAssetPaths<VrsRenderPipelineRuntimeResources>())
-                .Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                yield return new DenyListEntry(path, Id,
-                    "referenced only by a URP resource container this lever removes");
-            }
-        }
+        public IEnumerable<DenyListEntry> ExpectedAbsent(WebSlimContext context) =>
+            Enumerable.Empty<DenyListEntry>();
 
         public LeverOutcome Apply(WebSlimContext context)
         {
@@ -121,53 +120,6 @@ namespace WebSlim.BuildLevers.Urp
             // means "the strippers are armed"; UrpStrippingVerdict downgrades this to NothingToDo
             // after the build if they removed nothing.
             return LeverOutcome.Applied;
-        }
-
-        /// <summary>
-        /// Every project asset a container references, by reflection over its serialized fields.
-        /// The containers are not <c>UnityEngine.Object</c>s — they live inside the global settings
-        /// asset — so <c>SerializedObject</c> cannot walk them.
-        /// </summary>
-        private static IEnumerable<string> _ReferencedAssetPaths<T>()
-            where T : class, IRenderPipelineGraphicsSettings
-        {
-            if (GraphicsSettings.TryGetRenderPipelineSettings<T>(out var container) == false ||
-                container == null)
-                yield break;
-
-            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-
-            foreach (var field in container.GetType().GetFields(flags))
-            {
-                var value = field.GetValue(container);
-
-                foreach (var path in _PathsOf(value))
-                    yield return path;
-            }
-        }
-
-        private static IEnumerable<string> _PathsOf(object value)
-        {
-            switch (value)
-            {
-                case null:
-                    yield break;
-
-                case UnityEngine.Object unityObject:
-                    var path = AssetDatabase.GetAssetPath(unityObject);
-
-                    if (string.IsNullOrEmpty(path) == false)
-                        yield return path;
-
-                    yield break;
-
-                case System.Collections.IEnumerable sequence when value is string == false:
-                    foreach (var item in sequence)
-                    foreach (var nested in _PathsOf(item))
-                        yield return nested;
-
-                    yield break;
-            }
         }
     }
 }

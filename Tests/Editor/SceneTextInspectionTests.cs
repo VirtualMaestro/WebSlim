@@ -16,7 +16,7 @@ RenderSettings:
   m_AmbientMode: 0
 --- !u!157 &4
 LightmapSettings:
-  m_LightingDataAsset: {fileID: 20201}
+  m_LightingDataAsset: {fileID: 20201, guid: 0000000000000000f000000000000000, type: 0}
 --- !u!20 &963194228
 Camera:
   m_ClearFlags: 2
@@ -31,9 +31,12 @@ Camera:
             Assert.That(facts.HasSkybox, Is.True);
             Assert.That(facts.HasLightingData, Is.True);
             Assert.That(facts.HasBakedLightingData, Is.False,
-                "The built-in lighting data is a bare fileID with no guid. Removing it is the " +
-                "whole point of the lever, so it must not read as somebody's baked lighting.");
-            Assert.That(facts.RefusalReason, Is.Null);
+                "The built-in lighting data points at Unity's own resources GUID. Removing it is " +
+                "the whole point of the lever, so it must not read as somebody's baked lighting.");
+            Assert.That(facts.HasCustomSkybox, Is.False,
+                "Default-Skybox is Unity's, not the project's.");
+            Assert.That(facts.RefusalReason, Is.Null,
+                "A default scene is exactly what L5 is for; refusing here refuses everywhere.");
         }
 
         [Test]
@@ -57,6 +60,20 @@ LightmapSettings:
 
             Assert.That(facts.HasBakedLightingData, Is.True);
             Assert.That(facts.RefusalReason, Is.EqualTo("it has baked lighting data"));
+        }
+
+        [Test]
+        public void ChosenSkyboxMaterial_IsRecognised()
+        {
+            var facts = SceneTextInspection.Parse("Assets/A.unity", @"
+  m_SkyboxMaterial: {fileID: 2100000, guid: 9f8e7d6c, type: 2}
+--- !u!20 &1
+Camera:
+  m_ClearFlags: 1
+");
+
+            Assert.That(facts.HasCustomSkybox, Is.True);
+            Assert.That(facts.RefusalReason, Is.EqualTo("a camera clears to a skybox the project chose"));
         }
 
         [Test]

@@ -63,13 +63,19 @@ namespace WebSlim.BuildLevers.Levers
         }
 
         /// <summary>
-        /// The container the cubemap arrives in, and the exact path the asset diff used to show it
-        /// was still present with levers off and gone with them on.
+        /// The container the cubemap arrives in — with a budget rather than a demand for absence.
+        /// <para>
+        /// Measured on the reference project: 538,829 B with the lever off, 6,476 B with it on. The
+        /// container does not leave the build, because an ordinary project also uses a handful of
+        /// built-in assets that live in it; what leaves is the 524,492 B cubemap. Claiming absence
+        /// fails every build for the wrong reason, so the claim is the budget.
+        /// </para>
         /// </summary>
         public IEnumerable<DenyListEntry> ExpectedAbsent(WebSlimContext context) => new[]
         {
             new DenyListEntry("*Resources/unity_builtin_extra*", Id,
-                "the built-in skybox cubemap and its lighting data are removed from every scene at build time")
+                "the built-in skybox cubemap and its lighting data are removed from every scene at build time",
+                maxPackedBytes: 65536)
         };
 
         public LeverOutcome Apply(WebSlimContext context)

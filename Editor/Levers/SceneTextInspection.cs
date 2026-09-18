@@ -24,6 +24,16 @@ namespace WebSlim.BuildLevers.Levers
         private const string ReflectionProbeClassId = "--- !u!215 ";
         private const string DocumentSeparator = "--- !u!";
 
+        /// <summary>
+        /// Unity's own resource GUIDs. A reference carrying one of these is something every new
+        /// scene gets for free, not something a person chose.
+        /// </summary>
+        private static readonly string[] BuiltInGuids =
+        {
+            "0000000000000000f000000000000000",
+            "0000000000000000e000000000000000"
+        };
+
         public IReadOnlyList<SceneFacts> EnabledScenes()
         {
             var readable = EditorSettings.serializationMode != SerializationMode.ForceBinary;
@@ -66,15 +76,16 @@ namespace WebSlim.BuildLevers.Levers
             return new SceneFacts(path, true,
                 hasSkybox: skybox.present,
                 hasLightingData: lighting.present,
-                // A guid means a real asset in the project; the built-in lighting data every new
-                // scene carries is a bare fileID with no guid, and removing that is the whole point
-                // of the lever.
-                hasBakedLightingData: lighting.present && lighting.hasGuid,
+                // A project asset means somebody baked lighting. Unity's built-in lighting data,
+                // which every new scene carries, points at the built-in resources GUID — removing
+                // that is the whole point of the lever, so it must not read as baked lighting.
+                hasBakedLightingData: lighting.present && lighting.isProjectAsset,
                 hasSkyboxCamera: _HasSkyboxCamera(text),
-                hasReflectionProbe: text.Contains(ReflectionProbeClassId));
+                hasReflectionProbe: text.Contains(ReflectionProbeClassId),
+                hasCustomSkybox: skybox.present && skybox.isProjectAsset);
         }
 
-        private static (bool present, bool hasGuid) _Reference(string text, string field)
+        private static (bool present, bool isProjectAsset) _Reference(string text, string field)
         {
             var at = text.IndexOf(field, StringComparison.Ordinal);
 
@@ -88,7 +99,16 @@ namespace WebSlim.BuildLevers.Levers
             if (line.Contains("fileID: 0}"))
                 return (false, false);
 
-            return (true, line.Contains("guid:"));
+            if (line.Contains("guid:") == false)
+                return (true, false);
+
+            foreach (var builtIn in BuiltInGuids)
+            {
+                if (line.Contains(builtIn))
+                    return (true, false);
+            }
+
+            return (true, true);
         }
 
         /// <summary>

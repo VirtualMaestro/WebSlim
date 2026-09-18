@@ -61,9 +61,14 @@ namespace WebSlim.BuildLevers.Levers
                 : wasExceptions;
             var wantWasm2023 = profile.AllowBrowserFloorRaise ? true : wasWasm2023;
 
+            // L2 needs the symbols for the build it is about to strip; L1 would otherwise take
+            // them away between the two, and the strip pass then refuses a build that looks
+            // correct in every other way.
+            var wantSymbols = WebSlimSession.KeepDebugSymbols ? wasSymbols : WebGLDebugSymbolMode.Off;
+
             _access.ExceptionSupport = wantExceptions;
             _access.Wasm2023 = wantWasm2023;
-            _access.DebugSymbolMode = WebGLDebugSymbolMode.Off;
+            _access.DebugSymbolMode = wantSymbols;
             _access.CodeOptimization = WasmCodeOptimization.DiskSizeLTO;
             _access.Save();
 
@@ -71,7 +76,8 @@ namespace WebSlim.BuildLevers.Levers
                 $"exceptionSupport {wantExceptions} ({_Change(wasExceptions, wantExceptions)}), " +
                 $"wasm2023 {wantWasm2023} ({_Change(wasWasm2023, wantWasm2023)}, " +
                 $"allowBrowserFloorRaise={profile.AllowBrowserFloorRaise}), " +
-                $"debugSymbols Off ({_Change(wasSymbols, WebGLDebugSymbolMode.Off)}), " +
+                $"debugSymbols {wantSymbols} ({_Change(wasSymbols, wantSymbols)}" +
+                $"{(WebSlimSession.KeepDebugSymbols ? ", kept for a submodule-stripping build" : string.Empty)}), " +
                 $"codeOptimization DiskSizeLTO ({_Change(wasOptimization, WasmCodeOptimization.DiskSizeLTO)}).");
 
             if (profile.AllowBrowserFloorRaise == false)
@@ -80,7 +86,7 @@ namespace WebSlim.BuildLevers.Levers
 
             var unchanged = wasExceptions == wantExceptions &&
                 wasWasm2023 == wantWasm2023 &&
-                wasSymbols == WebGLDebugSymbolMode.Off &&
+                wasSymbols == wantSymbols &&
                 wasOptimization == WasmCodeOptimization.DiskSizeLTO;
 
             return unchanged ? LeverOutcome.NothingToDo : LeverOutcome.Applied;
