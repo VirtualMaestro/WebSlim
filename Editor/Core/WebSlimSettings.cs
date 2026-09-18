@@ -34,6 +34,16 @@ namespace WebSlim.BuildLevers.Core
         [Tooltip("Settings for L1, the wasm release profile.")]
         [SerializeField] private WasmProfileSettings wasmProfile = new WasmProfileSettings();
 
+        [Tooltip("Settings for L4, shader-variant stripping.")]
+        [SerializeField] private ShaderVariantSettings shaderVariants = new ShaderVariantSettings();
+
+        [Tooltip("Settings for L2, submodule stripping.")]
+        [SerializeField] private SubmoduleStrippingProfileSettings submoduleStripping =
+            new SubmoduleStrippingProfileSettings();
+
+        [Tooltip("Settings for L6, the font atlas rebuild tool.")]
+        [SerializeField] private FontAtlasSettings fontAtlas = new FontAtlasSettings();
+
         public IReadOnlyList<string> DisabledLeverIds => disabledLeverIds;
 
         public IReadOnlyList<string> ExtraDenyPatterns => extraDenyPatterns;
@@ -41,6 +51,14 @@ namespace WebSlim.BuildLevers.Core
         public GuardSeverity GuardSeverity => guardSeverity;
 
         public WasmProfileSettings WasmProfile => wasmProfile ?? (wasmProfile = new WasmProfileSettings());
+
+        public ShaderVariantSettings ShaderVariants =>
+            shaderVariants ?? (shaderVariants = new ShaderVariantSettings());
+
+        public SubmoduleStrippingProfileSettings SubmoduleStripping =>
+            submoduleStripping ?? (submoduleStripping = new SubmoduleStrippingProfileSettings());
+
+        public FontAtlasSettings FontAtlas => fontAtlas ?? (fontAtlas = new FontAtlasSettings());
 
         public string ReportDirectory =>
             string.IsNullOrWhiteSpace(reportDirectory) ? "Builds/" : reportDirectory;

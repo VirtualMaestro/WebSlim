@@ -25,6 +25,7 @@ namespace WebSlim.BuildLevers.Core
         [SerializeField] private List<string> denyPatterns = new List<string>();
         [SerializeField] private List<string> denyOwners = new List<string>();
         [SerializeField] private List<string> denyReasons = new List<string>();
+        [SerializeField] private List<string> notes = new List<string>();
         [SerializeField] private bool guardEnabled = true;
 
         public IReadOnlyDictionary<string, LeverOutcome> Outcomes
@@ -60,6 +61,19 @@ namespace WebSlim.BuildLevers.Core
         {
             get => guardEnabled;
             set => guardEnabled = value;
+        }
+
+        /// <summary>
+        /// Numbers a lever measured that the guard cannot check by asset presence — cleared shader
+        /// variants, a wasm delta. Without these, a lever whose effect is invisible in packedAssets
+        /// has no record at all, which is the shape of failure this package exists to prevent.
+        /// </summary>
+        public IReadOnlyList<string> Notes => notes;
+
+        public void Note(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text) == false)
+                notes.Add(text);
         }
 
         public void Record(string leverId, LeverOutcome outcome)

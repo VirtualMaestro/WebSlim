@@ -1,0 +1,28 @@
+{
+    "name": "WebSlim.BuildLevers.Editor.TextMeshPro",
+    "rootNamespace": "WebSlim.BuildLevers.TextMeshPro",
+    "references": [
+        "WebSlim.BuildLevers.Editor",
+        "Unity.TextMeshPro",
+        "Unity.TextMeshPro.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "WEBSLIM_TMP"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.ugui",
+            "expression": "2.0.0",
+            "define": "WEBSLIM_TMP"
+        }
+    ],
+    "noEngineReferences": false
+}

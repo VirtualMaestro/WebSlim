@@ -1,0 +1,27 @@
+{
+    "name": "WebSlim.BuildLevers.Editor.WebStripping",
+    "rootNamespace": "WebSlim.BuildLevers.WebStripping",
+    "references": [
+        "WebSlim.BuildLevers.Editor",
+        "Unity.Web.Stripping.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "WEBSLIM_STRIPPING_TOOL"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.web.stripping-tool",
+            "expression": "1.3.0",
+            "define": "WEBSLIM_STRIPPING_TOOL"
+        }
+    ],
+    "noEngineReferences": false
+}

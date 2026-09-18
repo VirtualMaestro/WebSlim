@@ -1,0 +1,193 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
+using WebSlim.BuildLevers.Core;
+using WebSlim.BuildLevers.Tools;
+
+namespace WebSlim.BuildLevers.TextMeshPro
+{
+    /// <summary>
+    /// L6 — regenerates a subset SDF font atlas in place, at a smaller resolution. Worth 197 KB
+    /// uncompressed and 54 KB on the wire on this test bed, and entirely version-independent: Unity
+    /// will never make it redundant.
+    /// <para>
+    /// It is a tool, never a build lever. It rewrites a project asset, and no build callback may do
+    /// that. The asset keeps its path and GUID because TMP Settings and the host project's guard
+    /// tests point at it.
+    /// </para>
+    /// <para>
+    /// The step order below is load-bearing and each step says why. Getting it wrong does not throw:
+    /// it segfaults the editor with exit 139, no exception and no log line.
+    /// </para>
+    /// </summary>
+    public static class FontAtlasRebuilder
+    {
+        [MenuItem("Tools/WebSlim/Rebuild Font Atlas")]
+        public static void Rebuild()
+        {
+            var log = new WebSlimLog();
+            var settings = WebSlimSettings.Resolve().FontAtlas;
+
+            var request = Environment.GetEnvironmentVariable(FontAtlasArgs.EnvironmentVariable);
+
+            if (FontAtlasArgs.TryParse(request, out var args, out var failure) == false)
+            {
+                log.Error($"L6: {failure}");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(settings.FontAssetPath) ||
+                string.IsNullOrWhiteSpace(settings.SourceFontPath))
+            {
+                log.Error("L6: fontAtlas.fontAssetPath and fontAtlas.sourceFontPath must both be " +
+                    "set in WebSlimSettings before the atlas can be rebuilt.");
+                return;
+            }
+
+            var asset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(settings.FontAssetPath);
+            var sourceFont = AssetDatabase.LoadAssetAtPath<Font>(settings.SourceFontPath);
+
+            if (asset == null || sourceFont == null)
+            {
+                log.Error($"L6: '{settings.FontAssetPath}' is not a TMP_FontAsset, or " +
+                    $"'{settings.SourceFontPath}' is not a font.");
+                return;
+            }
+
+            _Rebuild(asset, sourceFont, args, settings.SourceFontPath, log);
+        }
+
+        private static void _Rebuild(TMP_FontAsset asset, Font sourceFont, FontAtlasArgs args,
+            string sourceFontPath, WebSlimLog log)
+        {
+            // Step 0: the character list is needed to re-add exactly what was there, and again
+            // afterwards to prove nothing was dropped.
+            var before = asset.characterTable.Select(character => character.unicode).ToArray();
+            var lineHeightBefore = asset.faceInfo.lineHeight;
+            var pointSizeBefore = asset.faceInfo.pointSize;
+
+            log.Verbose($"L6: {asset.atlasWidth}x{asset.atlasHeight}, padding {asset.atlasPadding}, " +
+                $"pointSize {pointSizeBefore}, {before.Length} characters -> {args}.");
+
+            var serialized = new SerializedObject(asset);
+            serialized.FindProperty("m_SourceFontFile").objectReferenceValue = sourceFont;
+            serialized.FindProperty("m_AtlasPopulationMode").intValue = (int)AtlasPopulationMode.Dynamic;
+
+            // Step 1: the atlas dimensions go in BEFORE the clear. ClearFontAssetData allocates the
+            // atlas texture at the size stored on the asset; changing the size afterwards makes the
+            // packer and the texture disagree, which crashes the editor rather than throwing.
+            serialized.FindProperty("m_AtlasWidth").intValue = args.Width;
+            serialized.FindProperty("m_AtlasHeight").intValue = args.Height;
+            serialized.FindProperty("m_AtlasPadding").intValue = args.Padding;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            asset.ClearFontAssetData(true);
+
+            // Step 2: the face metrics go in AFTER the clear, which restores m_FaceInfo from the
+            // asset and would put the sampling size back. The whole struct is replaced with what
+            // the font engine reports for the new size — and by reflection, because a
+            // SerializedObject write to m_FaceInfo.m_PointSize does not stick: it is back to its old
+            // value by the time LoadFontFace reads it. That version looks correct and silently is
+            // not, leaving lineHeight in the old units beside glyph metrics in the new ones.
+            if (FontEngine.LoadFontFace(sourceFont, args.PointSize) != FontEngineError.Success)
+            {
+                log.Error($"L6: could not load '{sourceFontPath}' at {args.PointSize} pt.");
+                return;
+            }
+
+            typeof(TMP_FontAsset)
+                .GetField("m_FaceInfo", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(asset, FontEngine.GetFaceInfo());
+
+            asset.TryAddCharacters(before, out _);
+
+            // Step 3: back to Static, and the source font reference nulled again — leaving it set
+            // pulls the whole TTF into the build alongside the atlas.
+            serialized.Update();
+            serialized.FindProperty("m_AtlasPopulationMode").intValue = (int)AtlasPopulationMode.Static;
+            serialized.FindProperty("m_SourceFontFile").objectReferenceValue = null;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            // Step 4: the atlas material keeps the old texture size and SDF spread otherwise. The
+            // shader reads _GradientScale (padding + 1) and _TextureWidth/_TextureHeight, and stale
+            // values there render the text at the wrong weight.
+            var material = asset.material;
+            material.SetFloat(ShaderUtilities.ID_GradientScale, args.Padding + 1);
+            material.SetFloat(ShaderUtilities.ID_TextureWidth, args.Width);
+            material.SetFloat(ShaderUtilities.ID_TextureHeight, args.Height);
+            ShaderUtilities.UpdateShaderRatios(material);
+            EditorUtility.SetDirty(material);
+
+            asset.ReadFontAssetDefinition();
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            // The dump is written before the verification, so a failed run still leaves something
+            // to look at.
+            _DumpPng(asset, log);
+            _Verify(asset, before, lineHeightBefore, pointSizeBefore, args, log);
+        }
+
+        private static void _Verify(TMP_FontAsset asset, uint[] before, float lineHeightBefore,
+            float pointSizeBefore, FontAtlasArgs args, WebSlimLog log)
+        {
+            var after = asset.characterTable.Select(character => character.unicode).ToArray();
+            var missing = FontAtlasVerification.MissingCharacters(before, after);
+            var atlas = asset.atlasTextures.FirstOrDefault();
+
+            log.Verbose($"L6: {asset.atlasTextures.Length} atlas texture(s), " +
+                $"{atlas?.width}x{atlas?.height} {atlas?.format}, {after.Length} of {before.Length} " +
+                $"characters kept, lineHeight {asset.faceInfo.lineHeight}.");
+
+            if (missing.Count > 0)
+                log.Error($"L6: {missing.Count} character(s) did not fit at {args} and are now " +
+                    $"missing from the asset: {FontAtlasVerification.Describe(missing)}. Rebuild at " +
+                    "a larger atlas or a smaller point size; a silently shrunk subset is invisible " +
+                    "until someone types one of these.");
+
+            if (FontAtlasVerification.LineHeightIsScaled(lineHeightBefore, pointSizeBefore,
+                    args.PointSize, asset.faceInfo.lineHeight) == false)
+                log.Error($"L6: lineHeight is {asset.faceInfo.lineHeight}, expected " +
+                    $"{FontAtlasVerification.ExpectedLineHeight(lineHeightBefore, pointSizeBefore, args.PointSize)} " +
+                    $"for {pointSizeBefore} pt -> {args.PointSize} pt. Metrics and glyphs are in " +
+                    "different units; labels will sit off their baseline.");
+        }
+
+        private static void _DumpPng(TMP_FontAsset asset, WebSlimLog log)
+        {
+            var path = Environment.GetEnvironmentVariable(FontAtlasArgs.PngEnvironmentVariable);
+            var atlas = asset.atlasTextures.FirstOrDefault();
+
+            if (string.IsNullOrEmpty(path) || atlas == null)
+                return;
+
+            try
+            {
+                // The atlas is a single-channel Alpha8 texture; its raw bytes are copied into an
+                // RGB24 texture so the PNG opens in an ordinary image viewer.
+                var raw = atlas.GetRawTextureData<byte>();
+                var rgb = new byte[raw.Length * 3];
+
+                for (var i = 0; i < raw.Length; i++)
+                    rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = raw[i];
+
+                var readable = new Texture2D(atlas.width, atlas.height, TextureFormat.RGB24, false);
+                readable.LoadRawTextureData(rgb);
+                readable.Apply();
+                File.WriteAllBytes(path, readable.EncodeToPNG());
+
+                log.Info($"L6: atlas written to '{path}'.");
+            }
+            catch (Exception exception)
+            {
+                log.Warn($"L6: could not write the atlas PNG to '{path}': {exception.Message}.");
+            }
+        }
+    }
+}

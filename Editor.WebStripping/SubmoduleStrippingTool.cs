@@ -1,0 +1,199 @@
+using System;
+using System.IO;
+using System.Linq;
+using Unity.Web.Stripping.Editor;
+using UnityEditor;
+using UnityEngine;
+using WebSlim.BuildLevers.Core;
+using WebSlim.BuildLevers.Levers;
+
+namespace WebSlim.BuildLevers.WebStripping
+{
+    /// <summary>
+    /// The profile → strip loop for L2, driven from the menu or from batchmode.
+    /// <para>
+    /// Judge the result by the wasm size, never by the exit code: when the tool cannot do its job it
+    /// logs an error, returns <c>false</c>, and batchmode still exits 0.
+    /// </para>
+    /// </summary>
+    public static class SubmoduleStrippingTool
+    {
+        public const string StripModeVariable = "WEBSLIM_STRIP_MODE";
+
+        private const string SettingsPath = "Assets/DefaultSubmoduleStrippingSettings.asset";
+        private const string LeverId = "L2";
+
+        /// <summary>
+        /// A release build the strip pass can actually work on. The tool maps wasm functions to
+        /// submodules through the debug symbols and fails with "Build is missing debug information"
+        /// on a <c>debugSymbolMode = Off</c> build. The strip pass drops the symbols again, so the
+        /// shipped wasm carries none.
+        /// </summary>
+        [MenuItem("Tools/WebSlim/Submodule Stripping/Build For Stripping")]
+        public static void BuildForStripping()
+        {
+            _PrepareForStripping();
+            WebSlimBuild.Run();
+        }
+
+        [MenuItem("Tools/WebSlim/Submodule Stripping/Build + Add Profiling")]
+        public static void BuildAndInstrument()
+        {
+            var log = new WebSlimLog();
+
+            _PrepareForStripping();
+
+            if (WebSlimBuild.Run() == null)
+                return;
+
+            var build = _Build(log);
+
+            if (build == null)
+                return;
+
+            if (WebBuildProcessor.InstrumentBuild(build))
+                log.Info($"L2: profiling overlay added to '{WebSlimBuild.DefaultOutputPath}'. Serve " +
+                    "the folder, play through every feature, then save the downloaded report to " +
+                    $"'{SubmoduleProfileResolver.VersionedPath(WebSlimSettings.Resolve().SubmoduleStripping, Application.unityVersion)}'.");
+            else
+                log.Error("L2: InstrumentBuild failed — see the messages above.");
+        }
+
+        [MenuItem("Tools/WebSlim/Submodule Stripping/Strip From Report")]
+        public static void StripFromReport()
+        {
+            var log = new WebSlimLog();
+            var options = WebSlimSettings.Resolve().SubmoduleStripping;
+
+            if (SubmoduleProfileResolver.TryResolve(
+                    Environment.GetEnvironmentVariable(SubmoduleProfileResolver.EnvironmentVariable),
+                    options, Application.unityVersion, File.Exists, out var profilePath,
+                    out var refusal) == false)
+            {
+                log.Error(refusal);
+                return;
+            }
+
+            var profile = SubmoduleProfile.Parse(File.ReadAllText(profilePath));
+
+            if (profile == null)
+            {
+                log.Error($"L2: '{profilePath}' is not a submodule profiling report.");
+                return;
+            }
+
+            var mismatch = SubmoduleProfileResolver.VersionMismatch(profilePath, Application.unityVersion);
+
+            if (mismatch != null)
+            {
+                log.Error($"L2: '{profilePath}' is a profile for Unity {mismatch}, and this editor " +
+                    $"is {Application.unityVersion}. The submodule taxonomy changes between minor " +
+                    "releases — 184 submodules with 50 used became 165 with 67 used across one " +
+                    "upgrade — so replaying it would strip the wrong things and say nothing. " +
+                    "Re-record the profile.");
+                return;
+            }
+
+            var build = _Build(log);
+
+            if (build == null)
+                return;
+
+            var settings = AssetDatabase.LoadAssetAtPath<SubmoduleStrippingSettings>(SettingsPath)
+                ?? SubmoduleStrippingSettings.Create(SettingsPath);
+
+            var unused = profile.Unused;
+            var release = Environment.GetEnvironmentVariable(StripModeVariable) == "release" ||
+                options.ReleaseMode;
+
+            settings.SubmodulesToStrip = unused.ToList();
+            settings.OptimizeCodeAfterStripping = true;
+            settings.RemoveEmbeddedDebugSymbols = true;
+
+            // LogError keeps a stripped call visible in the browser console without killing the
+            // player, at the cost of shipping functions.json/labels.json (~13 MB). It is the
+            // default here on purpose: a first run should surface an unplayed path as a log line,
+            // not a dead build.
+            settings.MissingSubmoduleErrorHandling = release
+                ? MissingSubmoduleErrorHandlingType.Ignore
+                : MissingSubmoduleErrorHandlingType.LogError;
+            settings.Save();
+
+            var before = _WasmBytes();
+
+            log.Verbose($"L2: profile '{profilePath}', {profile.Submodules.Count} submodule(s) " +
+                $"known to it, {profile.UsedCount} used, {unused.Count} unused. Mode " +
+                $"{(release ? "release (Ignore)" : "test (LogError)")}. wasm before {before:N0} B.");
+
+            if (WebBuildProcessor.StripBuild(build, settings) == false)
+                log.Error("L2: StripBuild failed — see the messages above.");
+
+            var after = _WasmBytes();
+
+            // The Embedded symbols the strip pass needs would otherwise leak into the next build
+            // (+2.2 MB of wasm), so the release value goes back as soon as they are spent.
+            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
+            AssetDatabase.SaveAssets();
+
+            _RecordOutcome(log, before, after);
+        }
+
+        private static void _RecordOutcome(WebSlimLog log, long before, long after)
+        {
+            var record = LeverRunRecord.Load(LeverRunRecord.DefaultPath, out _);
+
+            if (after >= before)
+            {
+                log.Error($"L2: the wasm did not shrink ({before:N0} B before, {after:N0} B after). " +
+                    "The tool logs an error and still lets batchmode exit 0, so this is the only " +
+                    "place the failure shows up.");
+
+                record?.Note($"L2 stripped nothing: wasm {before:N0} B unchanged");
+                record?.Save(LeverRunRecord.DefaultPath);
+                return;
+            }
+
+            log.Info($"L2: wasm {before:N0} to {after:N0} B " +
+                $"({after - before:N0} B, {(after - before) * 100.0 / before:F1} %).");
+
+            record?.Note($"L2 wasm {before:N0} to {after:N0} B");
+            record?.Save(LeverRunRecord.DefaultPath);
+        }
+
+        private static void _PrepareForStripping()
+        {
+            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Embedded;
+            PlayerSettings.WebGL.enableSubmoduleStrippingCompatibility = true;
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>
+        /// The build list persisted in <c>UserSettings/</c> loses the build GUID between editor
+        /// sessions (<c>m_BuildGuid</c> serializes as <c>{}</c>), which points the tool at an empty
+        /// backup folder and forgets that the build is instrumented. <c>UpdateBuild</c> re-reads
+        /// <c>build-guid.txt</c> and the <c>Build/</c> folder, so it is called every time.
+        /// </summary>
+        private static WebBuildReport _Build(WebSlimLog log)
+        {
+            var build = WebBuildReportList.Instance.UpdateBuild(WebSlimBuild.DefaultOutputPath);
+
+            if (build == null)
+                log.Error($"L2: '{WebSlimBuild.DefaultOutputPath}' is not registered with the " +
+                    "stripping tool. Build once with the package installed first.");
+
+            return build;
+        }
+
+        private static long _WasmBytes()
+        {
+            var directory = Path.Combine(WebSlimBuild.DefaultOutputPath, "Build");
+
+            if (Directory.Exists(directory) == false)
+                return 0;
+
+            return new DirectoryInfo(directory)
+                .GetFiles("*.wasm*", SearchOption.AllDirectories)
+                .Sum(file => file.Length);
+        }
+    }
+}
