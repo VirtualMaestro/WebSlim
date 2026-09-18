@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace WebSlim.BuildLevers.Core
+{
+    /// <summary>
+    /// Per-project configuration. A fresh install needs none of it: when the asset is absent an
+    /// in-memory default is used, with every lever enabled, no extra deny patterns and a guard that
+    /// fails the build.
+    /// <para>
+    /// Settings are read-only during a build — <c>LeverRunner</c> snapshots them into the context
+    /// once, so a lever cannot change the rules it is judged by.
+    /// </para>
+    /// </summary>
+    public sealed class WebSlimSettings : ScriptableObject
+    {
+        public const string AssetPath = "Assets/Settings/WebSlimSettings.asset";
+
+        [Tooltip("Catalogue ids of levers that must not run in this project, e.g. L5.")]
+        [SerializeField] private List<string> disabledLeverIds = new List<string>();
+
+        [Tooltip("Extra source-asset patterns the guard denies, owned by 'user'. " +
+            "A leading and/or trailing * is the only wildcard.")]
+        [SerializeField] private List<string> extraDenyPatterns = new List<string>();
+
+        [Tooltip("What the guard does when a denied asset is still in the player.")]
+        [SerializeField] private GuardSeverity guardSeverity = GuardSeverity.FailBuild;
+
+        [Tooltip("Where the size report and the guard report are written.")]
+        [SerializeField] private string reportDirectory = "Builds/";
+
+        public IReadOnlyList<string> DisabledLeverIds => disabledLeverIds;
+
+        public IReadOnlyList<string> ExtraDenyPatterns => extraDenyPatterns;
+
+        public GuardSeverity GuardSeverity => guardSeverity;
+
+        public string ReportDirectory =>
+            string.IsNullOrWhiteSpace(reportDirectory) ? "Builds/" : reportDirectory;
+
+        /// <summary>The project's asset when it exists, otherwise an unsaved default instance.</summary>
+        public static WebSlimSettings Resolve()
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<WebSlimSettings>(AssetPath);
+
+            return asset != null ? asset : CreateInstance<WebSlimSettings>();
+        }
+
+        public bool IsDisabled(string leverId) => disabledLeverIds.Contains(leverId);
+
+        [MenuItem("Tools/WebSlim/Create Settings Asset")]
+        public static void CreateSettingsAsset()
+        {
+            if (AssetDatabase.LoadAssetAtPath<WebSlimSettings>(AssetPath) != null)
+            {
+                Debug.LogWarning($"[WebSlim] '{AssetPath}' already exists.");
+                Selection.activeObject = AssetDatabase.LoadAssetAtPath<WebSlimSettings>(AssetPath);
+                return;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(AssetPath) ?? "Assets");
+            AssetDatabase.CreateAsset(CreateInstance<WebSlimSettings>(), AssetPath);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            Debug.Log($"[WebSlim] Created '{AssetPath}'.");
+            Selection.activeObject = AssetDatabase.LoadAssetAtPath<WebSlimSettings>(AssetPath);
+        }
+
+        /// <summary>One line naming everything that decides this build. Today's L7 failure would have been in it.</summary>
+        public string Describe() =>
+            $"settings: {(AssetDatabase.LoadAssetAtPath<WebSlimSettings>(AssetPath) != null ? AssetPath : "defaults (no asset)")}, " +
+            $"disabled levers [{string.Join(", ", disabledLeverIds)}], " +
+            $"{extraDenyPatterns.Count} extra deny pattern(s), " +
+            $"guard {guardSeverity}, reports in '{ReportDirectory}'";
+    }
+}
