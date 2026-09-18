@@ -1,0 +1,93 @@
+#if UNITY_WEBGL
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.WebGL;
+using WebSlim.BuildLevers.Core;
+using WebSlim.BuildLevers.Guard;
+
+namespace WebSlim.BuildLevers.Levers
+{
+    /// <summary>
+    /// L1 — the wasm release profile: no exception support, size-oriented LTO, no debug symbols,
+    /// and optionally the wasm2023 target. Measured on this test bed at -9.8 % wasm.
+    /// <para>
+    /// It is the cheapest lever to port and the widest in reach, because it is pure player
+    /// settings. It also carries the only consequence in its phase that is not about size: wasm2023
+    /// raises the minimum browser version, so it is opt-in.
+    /// </para>
+    /// </summary>
+    public sealed class WasmProfileLever : IWebSlimLever
+    {
+        private readonly IWasmSettingsAccess _access;
+
+        public WasmProfileLever() : this(new PlayerSettingsWasmAccess())
+        {
+        }
+
+        internal WasmProfileLever(IWasmSettingsAccess access)
+        {
+            _access = access ?? throw new System.ArgumentNullException(nameof(access));
+        }
+
+        public string Id => "L1";
+
+        public string Title => "Wasm release profile";
+
+        public int Order => 10;
+
+        public bool IsSupported(WebSlimContext context) =>
+            context.Target == BuildTarget.WebGL && context.IsDevelopmentBuild == false;
+
+        /// <summary>
+        /// Empty on purpose: L1 changes code generation, not the asset set, so the guard cannot
+        /// check it and will say so. L1 is verified by wasm size instead — see the lever catalogue.
+        /// </summary>
+        public IEnumerable<DenyListEntry> ExpectedAbsent(WebSlimContext context) =>
+            Enumerable.Empty<DenyListEntry>();
+
+        public LeverOutcome Apply(WebSlimContext context)
+        {
+            var profile = context.Settings.WasmProfile;
+            var log = context.Log;
+
+            var wasExceptions = _access.ExceptionSupport;
+            var wasWasm2023 = _access.Wasm2023;
+            var wasSymbols = _access.DebugSymbolMode;
+            var wasOptimization = _access.CodeOptimization;
+
+            var wantExceptions = profile.DisableExceptions
+                ? WebGLExceptionSupport.None
+                : wasExceptions;
+            var wantWasm2023 = profile.AllowBrowserFloorRaise ? true : wasWasm2023;
+
+            _access.ExceptionSupport = wantExceptions;
+            _access.Wasm2023 = wantWasm2023;
+            _access.DebugSymbolMode = WebGLDebugSymbolMode.Off;
+            _access.CodeOptimization = WasmCodeOptimization.DiskSizeLTO;
+            _access.Save();
+
+            log.Verbose("WasmProfile: " +
+                $"exceptionSupport {wantExceptions} ({_Change(wasExceptions, wantExceptions)}), " +
+                $"wasm2023 {wantWasm2023} ({_Change(wasWasm2023, wantWasm2023)}, " +
+                $"allowBrowserFloorRaise={profile.AllowBrowserFloorRaise}), " +
+                $"debugSymbols Off ({_Change(wasSymbols, WebGLDebugSymbolMode.Off)}), " +
+                $"codeOptimization DiskSizeLTO ({_Change(wasOptimization, WasmCodeOptimization.DiskSizeLTO)}).");
+
+            if (profile.AllowBrowserFloorRaise == false)
+                log.Warn("L1: wasm2023 left off; enabling it raises the browser floor to " +
+                    "Chrome 91 / Firefox 89 / Safari 16.4.");
+
+            var unchanged = wasExceptions == wantExceptions &&
+                wasWasm2023 == wantWasm2023 &&
+                wasSymbols == WebGLDebugSymbolMode.Off &&
+                wasOptimization == WasmCodeOptimization.DiskSizeLTO;
+
+            return unchanged ? LeverOutcome.NothingToDo : LeverOutcome.Applied;
+        }
+
+        private static string _Change<T>(T before, T after) =>
+            EqualityComparer<T>.Default.Equals(before, after) ? "unchanged" : $"was {before}";
+    }
+}
+#endif

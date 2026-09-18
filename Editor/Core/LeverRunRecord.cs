@@ -71,6 +71,38 @@ namespace WebSlim.BuildLevers.Core
             leverOutcomes.Add(outcome);
         }
 
+        /// <summary>
+        /// Corrects an outcome after the fact. A lever whose strippers run later than it does
+        /// cannot know its own outcome when it reports one; the honest answer arrives after the
+        /// build, and the guard must see it rather than the optimistic one.
+        /// </summary>
+        public void SetOutcome(string leverId, LeverOutcome outcome)
+        {
+            var at = leverIds.IndexOf(leverId);
+
+            if (at < 0 || at >= leverOutcomes.Count)
+                throw new ArgumentException($"No outcome recorded for lever '{leverId}'.",
+                    nameof(leverId));
+
+            leverOutcomes[at] = outcome;
+        }
+
+        /// <summary>Drops a lever's deny entries, for when its outcome is corrected away from Applied.</summary>
+        public void RemoveDenyEntriesOwnedBy(string leverId)
+        {
+            for (var i = denyPatterns.Count - 1; i >= 0; i--)
+            {
+                if (i >= denyOwners.Count || string.Equals(denyOwners[i], leverId, StringComparison.Ordinal) == false)
+                    continue;
+
+                denyPatterns.RemoveAt(i);
+                denyOwners.RemoveAt(i);
+
+                if (i < denyReasons.Count)
+                    denyReasons.RemoveAt(i);
+            }
+        }
+
         public void Deny(DenyListEntry entry)
         {
             denyPatterns.Add(entry.Pattern);

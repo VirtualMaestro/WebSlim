@@ -1,0 +1,35 @@
+{
+    "name": "WebSlim.BuildLevers.Editor.Urp",
+    "rootNamespace": "WebSlim.BuildLevers.Urp",
+    "references": [
+        "WebSlim.BuildLevers.Editor",
+        "Unity.RenderPipelines.Universal.Editor",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Editor",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "WEBSLIM_URP"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "17.0.0",
+            "define": "WEBSLIM_URP"
+        },
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "17.6.0",
+            "define": "WEBSLIM_URP_17_6_OR_NEWER"
+        }
+    ],
+    "noEngineReferences": false
+}

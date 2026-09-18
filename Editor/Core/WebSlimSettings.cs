@@ -31,11 +31,16 @@ namespace WebSlim.BuildLevers.Core
         [Tooltip("Where the size report and the guard report are written.")]
         [SerializeField] private string reportDirectory = "Builds/";
 
+        [Tooltip("Settings for L1, the wasm release profile.")]
+        [SerializeField] private WasmProfileSettings wasmProfile = new WasmProfileSettings();
+
         public IReadOnlyList<string> DisabledLeverIds => disabledLeverIds;
 
         public IReadOnlyList<string> ExtraDenyPatterns => extraDenyPatterns;
 
         public GuardSeverity GuardSeverity => guardSeverity;
+
+        public WasmProfileSettings WasmProfile => wasmProfile ?? (wasmProfile = new WasmProfileSettings());
 
         public string ReportDirectory =>
             string.IsNullOrWhiteSpace(reportDirectory) ? "Builds/" : reportDirectory;

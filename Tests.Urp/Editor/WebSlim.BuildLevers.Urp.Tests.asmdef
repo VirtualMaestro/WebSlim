@@ -1,0 +1,34 @@
+{
+    "name": "WebSlim.BuildLevers.Urp.Tests",
+    "rootNamespace": "WebSlim.BuildLevers.Urp.Tests",
+    "references": [
+        "WebSlim.BuildLevers.Editor",
+        "WebSlim.BuildLevers.Editor.Urp",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "WEBSLIM_URP"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "17.0.0",
+            "define": "WEBSLIM_URP"
+        }
+    ],
+    "noEngineReferences": false
+}
