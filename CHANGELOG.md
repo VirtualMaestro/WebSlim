@@ -2,6 +2,39 @@
 
 All notable changes to `com.webslim.buildlevers` are recorded here.
 
+## [0.1.2] — 2026-09-18
+
+A second independent review, over the 0.1.1 fixes. Two of its three findings were defects **in those
+fixes**, and one was a test of mine that guarded nothing.
+
+### Fixed
+
+- **The font rebuilder restored on every logged return, but not on a throw.** Between attaching the
+  source font and detaching it again the asset is emptied, in Dynamic mode, with the TTF attached —
+  and the reflection into `m_FaceInfo`, which depends on a private TMP field name, is a realistic
+  thrower. An exception left exactly that on disk, 300 KB of font included. The destructive window
+  now restores and rethrows.
+- **The restore cleared the dirty state before writing the backup**, so a failure in the first step
+  meant the copy never reached disk at all. The bytes go down first now.
+- **`Resolve_ReturnsTheSameInstanceEveryTime` passed for the wrong reason.** This project has a
+  settings asset, so both calls returned it and the cached-default branch never ran — the test
+  passed with the fix reverted. It now exercises that branch through an internal seam.
+
+### Added
+
+- `AssetFileBackup` — the capture/restore/compare mechanism, lifted out of the font rebuilder,
+  with the ordering constraints documented where they are enforced.
+- `AssetFileBackupTests`, the regression test the restore never had. Verified by breaking the
+  restore on purpose: `Restore_LeavesNothingDirtyToBeFlushedLater` fails without the fix. The first
+  version of this test did not — it saved the asset before restoring, which clears the dirty flag
+  and removes the very condition the bug needs.
+
+### Changed
+
+- `WEBSLIM_BUILD_LOG` is one shared constant rather than a magic string in two files.
+- The generated precondition test says in its header that its namespace is the package's, not the
+  host's, and may be renamed.
+
 ## [0.1.1] — 2026-09-18
 
 Fixes from the first independent review of 0.1.0. Two of them are the same mistake the package is

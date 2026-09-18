@@ -24,7 +24,7 @@ namespace WebSlim.BuildLevers.BuildReportTool
     {
         private const string Tag = "[WebSlim]";
         private const string SinkId = "build-report-tool";
-        private const string LogPathVariable = "WEBSLIM_BUILD_LOG";
+        internal const string LogPathVariable = "WEBSLIM_BUILD_LOG";
         private const string ReportNameVariable = "WEBSLIM_REPORT_NAME";
 
         /// <summary>

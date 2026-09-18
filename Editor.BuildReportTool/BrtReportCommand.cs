@@ -27,7 +27,7 @@ namespace WebSlim.BuildLevers.BuildReportTool
         public static void Generate()
         {
             var log = new WebSlimLog();
-            var logPath = Environment.GetEnvironmentVariable("WEBSLIM_BUILD_LOG");
+            var logPath = Environment.GetEnvironmentVariable(BrtReportSink.LogPathVariable);
 
             if (string.IsNullOrEmpty(logPath))
             {

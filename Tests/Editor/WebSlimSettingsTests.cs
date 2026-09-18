@@ -28,12 +28,21 @@ namespace WebSlim.BuildLevers.Tests
         }
 
         [Test]
-        public void Resolve_ReturnsTheSameInstanceEveryTime()
+        public void Defaults_AreCreatedOnceAndKept()
         {
-            // Resolve() is called from build callbacks and from the shader-variant session several
-            // times per build. A fresh ScriptableObject per call leaks in exactly the case this
-            // package exists for: a project that has not created the settings asset yet.
-            Assert.That(WebSlimSettings.Resolve(), Is.SameAs(WebSlimSettings.Resolve()));
+            // Deliberately not asserted through Resolve(): this project has a settings asset, so
+            // Resolve() returns that and the branch under test never runs — the first version of
+            // this test passed for exactly that wrong reason.
+            //
+            // The fallback is built several times per build, from build callbacks and from the
+            // shader-variant session, in precisely the case the package exists for: a project that
+            // has not created the asset yet.
+            var first = WebSlimSettings.Defaults();
+
+            Assert.That(WebSlimSettings.Defaults(), Is.SameAs(first),
+                "A fresh ScriptableObject per call leaks one instance per call.");
+            Assert.That(first.hideFlags, Is.EqualTo(HideFlags.HideAndDontSave),
+                "An unsaved fallback that Unity may serialise is worse than the leak.");
         }
 
         [Test]

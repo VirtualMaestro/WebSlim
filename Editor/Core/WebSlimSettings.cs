@@ -81,6 +81,17 @@ namespace WebSlim.BuildLevers.Core
             if (asset != null)
                 return asset;
 
+            return Defaults();
+        }
+
+        /// <summary>
+        /// The fallback instance, created once. Internal rather than inlined into
+        /// <see cref="Resolve"/> so a test can exercise it in a project that does have the asset —
+        /// otherwise the branch this guards is never reached and its test passes for the wrong
+        /// reason.
+        /// </summary>
+        internal static WebSlimSettings Defaults()
+        {
             if (_defaults == null)
             {
                 _defaults = CreateInstance<WebSlimSettings>();

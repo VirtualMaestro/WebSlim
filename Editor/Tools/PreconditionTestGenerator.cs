@@ -68,6 +68,10 @@ namespace WebSlim.BuildLevers.Tools
 //
 // The scan is by script GUID rather than by type, so the test assembly does not have to reference
 // the render pipeline.
+//
+// The namespace below is the package's, not this project's: a generator cannot know the host's
+// convention. Rename it to match the assembly this file lands in - the package never touches this
+// file again.
 
 using System.IO;
 using System.Linq;

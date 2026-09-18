@@ -71,16 +71,44 @@ namespace WebSlim.BuildLevers.TextMeshPro
         private static void _Rebuild(TMP_FontAsset asset, Font sourceFont, FontAtlasArgs args,
             string fontAssetPath, string sourceFontPath, WebSlimLog log)
         {
+            // The file copy is what makes every failure below recoverable — the asset is mutated
+            // in memory and only written by SaveAssets at the very end, so putting the file back
+            // and reimporting undoes all of it.
+            var backup = AssetFileBackup.Capture(fontAssetPath);
+
+            if (backup == null)
+            {
+                // Without a copy there is no way back, and the rebuild is destructive, so it does
+                // not start at all.
+                log.Error($"L6: could not read '{fontAssetPath}' to back it up. Refusing to " +
+                    "rebuild — the asset would not be recoverable if the result were wrong.");
+                return;
+            }
+
+            try
+            {
+                _Apply(asset, sourceFont, args, fontAssetPath, sourceFontPath, backup, log);
+            }
+            catch (Exception)
+            {
+                // Between here and the end of _Apply the asset is mid-rebuild: emptied, in Dynamic
+                // mode, with the source font attached. Returning through an exception without
+                // putting it back leaves exactly that on disk — and a 300 KB TTF in the next
+                // build. The reflection into m_FaceInfo and TMP's own calls are the realistic
+                // throwers.
+                _Restore(backup, log);
+                throw;
+            }
+        }
+
+        private static void _Apply(TMP_FontAsset asset, Font sourceFont, FontAtlasArgs args,
+            string fontAssetPath, string sourceFontPath, AssetFileBackup backup, WebSlimLog log)
+        {
             // Step 0: the character list is needed to re-add exactly what was there, and again
-            // afterwards to prove nothing was dropped. The file copy is what makes every failure
-            // below recoverable — the asset is mutated in memory and only written by SaveAssets at
-            // the very end, so putting the file back and reimporting undoes all of it.
+            // afterwards to prove nothing was dropped.
             var before = asset.characterTable.Select(character => character.unicode).ToArray();
             var lineHeightBefore = asset.faceInfo.lineHeight;
             var pointSizeBefore = asset.faceInfo.pointSize;
-
-            if (_TryBackUp(fontAssetPath, log, out var backup) == false)
-                return;
 
             log.Verbose($"L6: {asset.atlasWidth}x{asset.atlasHeight}, padding {asset.atlasPadding}, " +
                 $"pointSize {pointSizeBefore}, {before.Length} characters -> {args}.");
@@ -111,7 +139,7 @@ namespace WebSlim.BuildLevers.TextMeshPro
                 // would sit there emptied, in Dynamic mode, with the source font attached — which
                 // drags the whole TTF into the next build.
                 log.Error($"L6: could not load '{sourceFontPath}' at {args.PointSize} pt.");
-                _Restore(fontAssetPath, backup, log);
+                _Restore(backup, log);
                 return;
             }
 
@@ -145,7 +173,7 @@ namespace WebSlim.BuildLevers.TextMeshPro
 
             if (_Verify(asset, before, didNotFit, lineHeightBefore, pointSizeBefore, args, log) == false)
             {
-                _Restore(fontAssetPath, backup, log);
+                _Restore(backup, log);
                 return;
             }
 
@@ -206,74 +234,17 @@ namespace WebSlim.BuildLevers.TextMeshPro
             return ok;
         }
 
-        private static bool _TryBackUp(string path, WebSlimLog log, out byte[] backup)
+        private static void _Restore(AssetFileBackup backup, WebSlimLog log)
         {
-            try
+            if (backup.Restore(out var failure))
             {
-                backup = File.ReadAllBytes(path);
-                return true;
+                log.Info($"L6: '{backup.Path}' left untouched — the rebuild was discarded before " +
+                    "anything was written.");
+                return;
             }
-            catch (Exception exception)
-            {
-                // Without a copy there is no way back, and the rebuild is destructive, so it does
-                // not start at all.
-                log.Error($"L6: could not read '{path}' to back it up: {exception.Message}. " +
-                    "Refusing to rebuild — the asset would not be recoverable if the result were wrong.");
-                backup = null;
-                return false;
-            }
-        }
 
-        /// <summary>
-        /// Puts the file back and proves it stayed back.
-        /// <para>
-        /// Writing the bytes and reimporting is not enough on its own. The rebuild leaves the
-        /// loaded objects dirty, and Unity writes a dirty object back over the file when the editor
-        /// saves or quits — measured: a restored 188,403 B asset reappeared as the 21,481 B
-        /// rebuild, after this method had already logged that nothing was written. So the dirty
-        /// state is dropped first, a save is forced while it can still be observed, and the bytes
-        /// are compared before anything is claimed.
-        /// </para>
-        /// </summary>
-        private static void _Restore(string path, byte[] backup, WebSlimLog log)
-        {
-            try
-            {
-                _ClearDirty(path);
-                File.WriteAllBytes(path, backup);
-                AssetDatabase.ImportAsset(path,
-                    ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
-
-                // The reimport reloads the objects; anything still dirty is flushed now, where the
-                // comparison below can see it, rather than silently at quit.
-                _ClearDirty(path);
-                AssetDatabase.SaveAssets();
-
-                if (File.ReadAllBytes(path).SequenceEqual(backup))
-                {
-                    log.Info($"L6: '{path}' left untouched — the rebuild was discarded before " +
-                        "anything was written.");
-                    return;
-                }
-
-                log.Error($"L6: '{path}' could not be put back — the file on disk differs from the " +
-                    "copy taken before the rebuild. Restore it from version control.");
-            }
-            catch (Exception exception)
-            {
-                log.Error($"L6: could not restore '{path}': {exception.Message}. The asset is now " +
-                    "in a broken state — restore it from version control.");
-            }
-        }
-
-        private static void _ClearDirty(string path)
-        {
-            foreach (var loaded in AssetDatabase.LoadAllAssetsAtPath(path))
-            {
-                // No null propagation on a UnityEngine.Object.
-                if (loaded != null)
-                    EditorUtility.ClearDirty(loaded);
-            }
+            log.Error($"L6: '{backup.Path}' could not be put back ({failure}). The asset is now in " +
+                "whatever state the failed rebuild left it — restore it from version control.");
         }
 
         private static void _DumpPng(TMP_FontAsset asset, WebSlimLog log)
