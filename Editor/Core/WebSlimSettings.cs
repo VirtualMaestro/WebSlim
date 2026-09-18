@@ -18,6 +18,8 @@ namespace WebSlim.BuildLevers.Core
     {
         public const string AssetPath = "Assets/Settings/WebSlimSettings.asset";
 
+        private static WebSlimSettings _defaults;
+
         [Tooltip("Catalogue ids of levers that must not run in this project, e.g. L5.")]
         [SerializeField] private List<string> disabledLeverIds = new List<string>();
 
@@ -63,12 +65,29 @@ namespace WebSlim.BuildLevers.Core
         public string ReportDirectory =>
             string.IsNullOrWhiteSpace(reportDirectory) ? "Builds/" : reportDirectory;
 
-        /// <summary>The project's asset when it exists, otherwise an unsaved default instance.</summary>
+        /// <summary>
+        /// The project's asset when it exists, otherwise a default instance.
+        /// <para>
+        /// The default is created once and kept. This is called from build callbacks and from the
+        /// shader-variant session, several times per build — and a fresh <c>ScriptableObject</c>
+        /// each time leaks in exactly the case the package exists for, a project with no settings
+        /// asset yet.
+        /// </para>
+        /// </summary>
         public static WebSlimSettings Resolve()
         {
             var asset = AssetDatabase.LoadAssetAtPath<WebSlimSettings>(AssetPath);
 
-            return asset != null ? asset : CreateInstance<WebSlimSettings>();
+            if (asset != null)
+                return asset;
+
+            if (_defaults == null)
+            {
+                _defaults = CreateInstance<WebSlimSettings>();
+                _defaults.hideFlags = HideFlags.HideAndDontSave;
+            }
+
+            return _defaults;
         }
 
         public bool IsDisabled(string leverId) => disabledLeverIds.Contains(leverId);

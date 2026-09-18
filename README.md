@@ -239,11 +239,17 @@ be written through `SerializedObject`: it is back to its old value by the time `
 it, and that version looks correct.
 
 **How it fails silently:** twice over, and both were found the hard way. Sizing does not follow from
-glyph count — 256²@20pt lost 57 characters, 512×256@28pt lost 27, 256²@24pt fit all 109 — and a
-silently shrunk subset is invisible until someone types the missing character. And writing the point
-size without the rest of the face info left `m_LineHeight` at 68.99 (60 pt units) beside glyph
-metrics in 24 pt units: the atlas dump looked perfect, most labels were fine, and one button caption
-sat below its box. The tool checks both and refuses loudly.
+glyph count, and it does not follow from the requested size alone either — it depends on the face the
+rebuild starts from. On the reference asset `64x64x24x2` loses 94 of 109 characters while
+`256x256x20x2` loses none, although an earlier measurement of the same project at that second size
+recorded 57 lost. A silently shrunk subset is invisible until someone types the missing character.
+And writing the point size without the rest of the face info left `m_LineHeight` at 68.99 (60 pt
+units) beside glyph metrics in 24 pt units: the atlas dump looked perfect, most labels were fine, and
+one button caption sat below its box.
+
+The tool checks both **before anything reaches disk**, and restores the asset when either check
+fails — it does not write a damaged font and report it afterwards, which is what it did until that
+was measured.
 
 ## The matched-pair method
 
@@ -275,11 +281,20 @@ a comparison point. The reference project's 6.3 baseline was 8,915,369 B and its
 
 ## Known gaps
 
-- **L1 and L2 declare nothing the guard can check.** Code generation and submodule removal are
-  invisible in `packedAssets`. Both record numeric effects into the run record instead, and both
-  warn that they are unguarded.
+- **L1, L2 and L3 declare nothing the guard can check.** Code generation and submodule removal are
+  invisible in `packedAssets`; and L3 removes containers whose assets can still reach the player
+  through a second referrer, so their absence is not implied. All three record numeric effects into
+  the run record instead, and all three warn that they are unguarded.
 - **`sourceAssetPath` is empty for generated content**, so a lever targeting generated output cannot
   be guarded by asset presence at all. L4 is in this category and is checked by variant count.
+- **L2's cross-version check reads the editor version out of the profile's filename.** A profile
+  named anything other than `submodule_report-<version>.json` is not checked — the tool exposes no
+  list of the submodules it knows about, which would be the stronger check. The lever warns when it
+  is handed such a file.
+- **`WEBSLIM_BRT` is a committed project setting, and only for the selected build target group.** A
+  colleague without Build Report Tool gets the define removed on their first editor load, which is a
+  diff in `ProjectSettings.asset`; and opening the project on a different target group writes the
+  define there while leaving the previous group's value stale until the platform is switched back.
 - **There is no analyser.** "What holds this asset" and "which packages ship a `Resources` folder"
   are the two questions that found most of this catalogue, and both were answered by hand.
 - **Only the 2D renderer is verified.** `UniversalRendererData.postProcessData`, the 3D path's

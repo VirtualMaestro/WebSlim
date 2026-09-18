@@ -103,6 +103,17 @@ namespace WebSlim.BuildLevers.WebStripping
                 return;
             }
 
+            if (SubmoduleProfileResolver.VersionInFileName(profilePath) == null)
+            {
+                // The cross-version check reads the version out of the filename, so a profile named
+                // anything else slips past it entirely. Say so rather than letting the silence read
+                // as a pass.
+                log.Warn($"L2: '{profilePath}' does not name an editor version, so it cannot be " +
+                    "checked against this editor. Name profiles " +
+                    $"submodule_report-<version>.json — replaying one recorded on another version " +
+                    "strips the wrong things and says nothing.");
+            }
+
             var mismatch = SubmoduleProfileResolver.VersionMismatch(profilePath, Application.unityVersion);
 
             if (mismatch != null)
@@ -146,33 +157,56 @@ namespace WebSlim.BuildLevers.WebStripping
                 $"known to it, {profile.UsedCount} used, {unused.Count} unused. Mode " +
                 $"{(release ? "release (Ignore)" : "test (LogError)")}. wasm before {before:N0} B.");
 
-            if (WebBuildProcessor.StripBuild(build, settings) == false)
-                log.Error("L2: StripBuild failed — see the messages above.");
+            bool stripped;
 
-            var after = _WasmBytes();
+            try
+            {
+                stripped = WebBuildProcessor.StripBuild(build, settings);
+            }
+            finally
+            {
+                // The Embedded symbols the strip pass needs would otherwise leak into the next
+                // build (+2.2 MB of wasm), so the release value goes back as soon as they are
+                // spent — including when the strip throws or the check below fails the run.
+                WebSlimSession.KeepDebugSymbols = false;
+                PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
+                AssetDatabase.SaveAssets();
+            }
 
-            // The Embedded symbols the strip pass needs would otherwise leak into the next build
-            // (+2.2 MB of wasm), so the release value goes back as soon as they are spent.
-            WebSlimSession.KeepDebugSymbols = false;
-            PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
-            AssetDatabase.SaveAssets();
-
-            _RecordOutcome(log, before, after);
+            _RequireShrunkWasm(log, stripped, before, _WasmBytes());
         }
 
-        private static void _RecordOutcome(WebSlimLog log, long before, long after)
+        /// <summary>
+        /// Throws when the strip did not do what it said. This is the whole reason the check exists:
+        /// the tool logs an error, returns <c>false</c>, and batchmode still exits 0 — so a CI run
+        /// reading exit codes sees a green build with an unstripped wasm. An exception out of an
+        /// <c>-executeMethod</c> entry point is what makes the run fail; in an interactive editor it
+        /// is a console error and nothing else.
+        /// </summary>
+        private static void _RequireShrunkWasm(WebSlimLog log, bool stripped, long before, long after)
         {
             var record = LeverRunRecord.Load(LeverRunRecord.DefaultPath, out _);
 
+            if (stripped == false)
+            {
+                record?.Note("L2 strip reported failure");
+                record?.Save(LeverRunRecord.DefaultPath);
+
+                throw new WebSlimStripFailedException(
+                    "[WebSlim] L2: StripBuild reported failure — see the messages above. The " +
+                    "stripping tool lets batchmode exit 0 after this, so the run is failed here " +
+                    "instead.");
+            }
+
             if (after >= before)
             {
-                log.Error($"L2: the wasm did not shrink ({before:N0} B before, {after:N0} B after). " +
-                    "The tool logs an error and still lets batchmode exit 0, so this is the only " +
-                    "place the failure shows up.");
-
                 record?.Note($"L2 stripped nothing: wasm {before:N0} B unchanged");
                 record?.Save(LeverRunRecord.DefaultPath);
-                return;
+
+                throw new WebSlimStripFailedException(
+                    $"[WebSlim] L2: the wasm did not shrink ({before:N0} B before, {after:N0} B " +
+                    "after) although the strip reported success. Judge this lever by the wasm size, " +
+                    "never by the exit code.");
             }
 
             log.Info($"L2: wasm {before:N0} to {after:N0} B " +

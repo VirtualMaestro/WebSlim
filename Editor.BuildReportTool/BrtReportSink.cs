@@ -75,7 +75,11 @@ namespace WebSlim.BuildLevers.BuildReportTool
                 return;
             }
 
-            var reportsPath = string.IsNullOrEmpty(outputDirectory) ? "Builds/reports" : outputDirectory;
+            // Always a "reports" subfolder: BRT writes a set of six files per report, and mixing
+            // those into the directory that holds the size report makes both unreadable.
+            var reportsPath = string.IsNullOrEmpty(outputDirectory)
+                ? "Builds/reports"
+                : Path.Combine(outputDirectory, "reports");
             var name = _ResolveName(report);
 
             Debug.Log($"{Tag} {Id}: reading '{logPath}', writing '{name}' into '{reportsPath}'.");

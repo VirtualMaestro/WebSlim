@@ -2,6 +2,41 @@
 
 All notable changes to `com.webslim.buildlevers` are recorded here.
 
+## [0.1.1] — 2026-09-18
+
+Fixes from the first independent review of 0.1.0. Two of them are the same mistake the package is
+built to catch: a step that reported success without checking.
+
+### Fixed
+
+- **L6 destroyed the font asset before verifying it.** The rebuild saved to disk and *then* reported
+  which characters had been lost. It now verifies first and writes only on success; every failure
+  path — including a `LoadFontFace` error after the asset has already been cleared — restores the
+  file.
+- **The L6 restore did not hold, and said it had.** Writing the backup and reimporting is not
+  enough: the rebuild leaves the loaded objects dirty and Unity flushes them back over the file at
+  quit. The restore now clears the dirty state, forces the save while it is still observable, and
+  compares the bytes before claiming the asset is untouched.
+- **L2 logged where it had to fail.** A strip that reported failure, or that did not shrink the
+  wasm, now throws `WebSlimStripFailedException`. The stripping tool logs an error and lets
+  batchmode exit 0, so nothing downstream could tell a stripped build from an unstripped one.
+- **Build Report Tool could never produce a report named after the build step.** The sink was only
+  reachable from inside a build, where the log does not yet contain the build. Added
+  `Tools/WebSlim/Generate Build Report From Log`, which is what the three ported workarounds were
+  written for.
+- `?.` on a `UnityEngine.Object` in the font rebuilder, which bypasses Unity's overloaded `==`.
+- `WebSlimSettings.Resolve()` created a new `ScriptableObject` on every call in a project with no
+  settings asset — the exact case the package is for.
+
+### Changed
+
+- L2 warns when the profile it is handed does not name an editor version in its filename; that is
+  the only cross-version check available, so a file it cannot check now says so.
+- The generated precondition test is emitted into a namespace.
+- Known gaps in the README now list L3 among the levers the guard cannot check, the filename-based
+  limit of the cross-version check, and the `WEBSLIM_BRT` define being a committed per-target-group
+  project setting.
+
 ## [0.1.0] — 2026-09-18
 
 First release. Extracted from the editor scripts of the URPOptimization test bed, where every

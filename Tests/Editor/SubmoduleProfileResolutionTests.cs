@@ -78,6 +78,18 @@ namespace WebSlim.BuildLevers.Tests
         }
 
         [Test]
+        public void ProfileWithNoVersionInItsName_CannotBeChecked()
+        {
+            // A documented gap, asserted so it stays documented: the cross-version tripwire reads
+            // the version out of the filename, so a profile named anything else slips past it. The
+            // lever warns when it is handed one.
+            Assert.That(SubmoduleProfileResolver.VersionInFileName("Builds/profiling-report.json"),
+                Is.Null);
+            Assert.That(SubmoduleProfileResolver.VersionInFileName("docs/submodule_report-6000.6.json"),
+                Is.EqualTo("6000.6"));
+        }
+
+        [Test]
         public void ProfileWithNoOverlap_IsRejected()
         {
             var profile = SubmoduleProfile.Parse(

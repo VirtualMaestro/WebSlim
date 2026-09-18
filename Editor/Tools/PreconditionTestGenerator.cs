@@ -73,28 +73,31 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 
-public sealed class WebSlimPreconditionTests
+namespace WebSlim.Preconditions
 {
-    private const string Light2DGuid = """ + Light2DGuid + @""";
-    private const string ShadowCaster2DGuid = """ + ShadowCaster2DGuid + @""";
-
-    [Test]
-    public void Project_ContainsNo2DLightsOrShadowCasters()
+    public sealed class WebSlimPreconditionTests
     {
-        var offenders = Directory
-            .GetFiles(""Assets"", ""*.*"", SearchOption.AllDirectories)
-            .Where(path => path.EndsWith("".unity"") || path.EndsWith("".prefab""))
-            .Where(path =>
-            {
-                var text = File.ReadAllText(path);
-                return text.Contains(Light2DGuid) || text.Contains(ShadowCaster2DGuid);
-            })
-            .ToArray();
+        private const string Light2DGuid = """ + Light2DGuid + @""";
+        private const string ShadowCaster2DGuid = """ + ShadowCaster2DGuid + @""";
 
-        Assert.That(offenders, Is.Empty,
-            ""Lever L4 clears the variants of the URP 2D light and shadow shaders, so a Light2D or "" +
-            ""ShadowCaster2D in the build would stop rendering with no error at all. Disable L4 "" +
-            ""rather than deleting this test. Found in: "" + string.Join("", "", offenders));
+        [Test]
+        public void Project_ContainsNo2DLightsOrShadowCasters()
+        {
+            var offenders = Directory
+                .GetFiles(""Assets"", ""*.*"", SearchOption.AllDirectories)
+                .Where(path => path.EndsWith("".unity"") || path.EndsWith("".prefab""))
+                .Where(path =>
+                {
+                    var text = File.ReadAllText(path);
+                    return text.Contains(Light2DGuid) || text.Contains(ShadowCaster2DGuid);
+                })
+                .ToArray();
+
+            Assert.That(offenders, Is.Empty,
+                ""Lever L4 clears the variants of the URP 2D light and shadow shaders, so a Light2D "" +
+                ""or ShadowCaster2D in the build would stop rendering with no error at all. Disable "" +
+                ""L4 rather than deleting this test. Found in: "" + string.Join("", "", offenders));
+        }
     }
 }
 ";

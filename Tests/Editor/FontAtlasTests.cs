@@ -67,6 +67,20 @@ namespace WebSlim.BuildLevers.Tests
         }
 
         [Test]
+        public void CharacterThatDidNotFit_IsAlsoMissing()
+        {
+            // The rebuild checks two different signals before writing anything: TryAddCharacters
+            // reports what did not fit, and the table diff reports what is gone. Both have to name
+            // the characters — "some characters were lost" is unactionable.
+            var missing = FontAtlasVerification.MissingCharacters(
+                new uint[] { 0x41, 0x42 }, new uint[] { 0x41 });
+
+            Assert.That(missing, Is.EqualTo(new uint[] { 0x42 }));
+            Assert.That(FontAtlasVerification.Describe(new uint[] { 0x42, 0x20AC }),
+                Is.EqualTo("U+0042, U+20AC"));
+        }
+
+        [Test]
         public void LineHeightRatio_IsChecked()
         {
             // The measured case: 68.99 at 60 pt must become 27.597656 at 24 pt. Leaving it at 68.99

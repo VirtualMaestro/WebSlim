@@ -1,6 +1,6 @@
 {
   "name": "com.webslim.buildlevers",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "WebSlim Build Levers",
   "description": "Measured Unity Web build-size levers, with a guard that fails the build when a lever stops paying.",
   "unity": "6000.3",

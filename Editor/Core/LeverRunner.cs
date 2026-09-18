@@ -29,8 +29,8 @@ namespace WebSlim.BuildLevers.Core
                 // up by a real build — but a real lever missing one is a mistake, so it is named.
                 if (type.GetConstructor(Type.EmptyTypes) == null)
                 {
-                    UnityEngine.Debug.Log($"[WebSlim] Skipping '{type.FullName}': a lever needs a " +
-                        "public parameterless constructor to be discovered.");
+                    new WebSlimLog().Verbose($"Skipping '{type.FullName}': a lever needs a public " +
+                        "parameterless constructor to be discovered.");
                     continue;
                 }
 

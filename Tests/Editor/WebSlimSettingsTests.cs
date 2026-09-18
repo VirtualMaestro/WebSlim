@@ -28,6 +28,15 @@ namespace WebSlim.BuildLevers.Tests
         }
 
         [Test]
+        public void Resolve_ReturnsTheSameInstanceEveryTime()
+        {
+            // Resolve() is called from build callbacks and from the shader-variant session several
+            // times per build. A fresh ScriptableObject per call leaks in exactly the case this
+            // package exists for: a project that has not created the settings asset yet.
+            Assert.That(WebSlimSettings.Resolve(), Is.SameAs(WebSlimSettings.Resolve()));
+        }
+
+        [Test]
         public void DisabledLeverIds_MarksExactlyThatLever()
         {
             var settings = ScriptableObject.CreateInstance<WebSlimSettings>();
