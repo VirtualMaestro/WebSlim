@@ -12,7 +12,7 @@ namespace WebSlim.BuildLevers.Tests
     /// </summary>
     public sealed class CatalogueTests
     {
-        private const string ReadmePath = "Packages/com.webslim.buildlevers/README.md";
+        private const string ReadmePath = "Packages/com.virtualmaestro.webslim/README.md";
 
         [Test]
         public void EveryLeverId_AppearsInReadme()

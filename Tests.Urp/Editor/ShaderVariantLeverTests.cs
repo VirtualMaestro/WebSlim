@@ -11,6 +11,8 @@ namespace WebSlim.BuildLevers.Urp.Tests
 {
     public sealed class ShaderVariantLeverTests
     {
+        private const string ScratchDirectory = "Assets/WebSlimPreconditionProbeTests";
+
         private WebSlimSettings _settings;
 
         [SetUp]
@@ -48,6 +50,38 @@ namespace WebSlim.BuildLevers.Urp.Tests
 
             Assert.That(new ShaderVariantLever().IsSupported(_Context()), Is.False,
                 "An unacknowledged L4 is a silent renderer bug waiting for someone to add a light.");
+        }
+
+        /// <summary>
+        /// The regression test for the defect a foreign project found: the file is there, the file
+        /// is not a test, and L4 used to take the first fact for the second. The scratch folder has
+        /// no asmdef, which is exactly the shape the generator's default path produces in a project
+        /// whose tests live elsewhere.
+        /// </summary>
+        [Test]
+        public void PreconditionTestOutsideATestAssembly_IsNotSupported()
+        {
+            Directory.CreateDirectory(ScratchDirectory);
+            var path = ScratchDirectory + "/WebSlimPreconditionTests.cs";
+            File.WriteAllText(path, "// not compiled into any test assembly");
+
+            try
+            {
+                _SetPreconditionPath(path);
+
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(
+                    "L4 refused.*never runs"));
+
+                Assert.That(new ShaderVariantLever().IsSupported(_Context()), Is.False,
+                    "A precondition test in a predefined assembly is never collected by the Test " +
+                    "Runner, so L4 would be clearing variants on the strength of a file nobody runs.");
+            }
+            finally
+            {
+                File.Delete(path);
+                Directory.Delete(ScratchDirectory, true);
+                AssetDatabase.Refresh();
+            }
         }
 
         [Test]
@@ -93,6 +127,20 @@ namespace WebSlim.BuildLevers.Urp.Tests
             Assert.That(ShaderVariantSession.NeverCompiled(cleared),
                 Does.Contain("Hidden/ShadowProjected2D"),
                 "A configured shader that never appeared in the build is how a lever list rots.");
+        }
+
+        /// <summary>
+        /// preconditionTestPath is a serialized field with no setter — it is host configuration, not
+        /// an API — so the test reaches it the way the inspector does.
+        /// </summary>
+        private void _SetPreconditionPath(string path)
+        {
+            var serialized = new SerializedObject(_settings);
+            serialized.FindProperty("shaderVariants.preconditionTestPath").stringValue = path;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            Assert.That(_settings.ShaderVariants.PreconditionTestPath, Is.EqualTo(path),
+                "The rest of this test is meaningless if the path did not actually change.");
         }
 
         private WebSlimContext _Context() =>

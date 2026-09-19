@@ -1,6 +1,39 @@
 # Changelog
 
-All notable changes to `com.webslim.buildlevers` are recorded here.
+All notable changes to `com.virtualmaestro.webslim` are recorded here.
+
+## [0.3.0] — 2026-09-19
+
+The defect the first foreign install found, fixed at its root, plus the rename that was cheapest to
+do while there is exactly one consumer.
+
+### Fixed
+
+- **A precondition test that never ran was accepted as a guard.** L4 refuses to clear the 2D light
+  and shadow variants until the host project holds a test that fails the day someone adds a
+  `Light2D`. Both the generator that writes that test and the lever that requires it checked only
+  that a file existed at the configured path — and a path is not a test. A file in a folder no
+  `.asmdef` governs compiles into a predefined assembly, which the Test Runner never collects, so
+  the generator logged success, the lever saw the file, and L4 shipped believing it was guarded.
+  Reproduced in a real project: 329 tests ran and the fixture was not one of them.
+
+  `TestAssemblyProbe` now answers the question both of them were guessing at — is this path
+  compiled into an assembly the EditMode Test Runner collects — by walking up to the nearest
+  `.asmdef` exactly as Unity assigns scripts to assemblies, and requiring it to reference
+  `UnityEditor.TestRunner` and target the Editor platform only. The generator checks before writing,
+  because a file that will be rejected is worse than no file; the lever checks at build time,
+  because that is where the decision has a price. An `.asmref` is refused rather than resolved: it
+  names its assembly by GUID, and a guard that guesses is the thing this package exists to stop.
+- **`Generate Precondition Tests` could silently overwrite the host's file in batch mode**, where
+  `EditorUtility.DisplayDialog` answers for the user without showing anything. It now refuses and
+  says so.
+
+### Changed
+
+- **The package id is `com.virtualmaestro.webslim`** (was `com.webslim.buildlevers`), matching the
+  author's other packages and no longer claiming a reverse domain that is not his. Update the
+  manifest entry and, if you had one, the `testables` entry. Done now because the only consumer is
+  the author's; after a real user it would be a breaking rename for no gain.
 
 ## [0.2.0] — 2026-09-19
 
@@ -32,7 +65,7 @@ catalogue was measured on. It compiled with no errors, all three optional assemb
   absent, the command logged success and the build exited 0. Recorded under Known gaps; the refusal
   that should replace the silent write is not written yet.
 - **A package installed from a Git URL is not a testable**, so its tests are invisible until the
-  host adds `"testables": [ "com.webslim.buildlevers" ]`. Until then `-runTests` reports
+  host adds `"testables": [ "com.virtualmaestro.webslim" ]`. Until then `-runTests` reports
   `testcasecount="0"`, `result="Passed"` and exit code 0. The README now says so next to the install
   line.
 - The README's install section now names a Git URL and a pinned tag, states the verified

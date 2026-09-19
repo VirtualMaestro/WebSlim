@@ -37,7 +37,7 @@ broke" distinguishable from "Unity fixed it".
 Add it to `Packages/manifest.json`:
 
 ```json
-"com.webslim.buildlevers": "https://github.com/VirtualMaestro/WebSlim.git#v0.2.0"
+"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.3.0"
 ```
 
 Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the
@@ -72,7 +72,7 @@ of its tests while reporting **exit code 0 and a passing run**. To see them, add
 `testables`:
 
 ```json
-"testables": [ "com.webslim.buildlevers" ]
+"testables": [ "com.virtualmaestro.webslim" ]
 ```
 
 89 EditMode tests, no scene and no play mode required.
@@ -299,6 +299,26 @@ a comparison point. The reference project's 6.3 baseline was 8,915,369 B and its
 - **A build-mode toggle.** The reference project removes its own tooling packages before a player
   build. That is host-specific plumbing, not a size lever.
 
+## The L4 precondition test
+
+L4 is the one lever that can damage what it does not remove: it clears the variant lists of the URP
+2D light and shadow shaders, which is free while the project has no `Light2D` and no
+`ShadowCaster2D`, and invisible damage the moment it has one — the shader objects stay, nothing
+throws, the lights simply stop rendering. So L4 refuses to run until the host project holds a test
+that fails the day someone adds a light.
+
+`Tools/WebSlim/Generate Precondition Tests` writes that test. **Point
+`shaderVariants.preconditionTestPath` at the folder your own EditMode tests live in**, not at the
+default, unless that default happens to be it.
+
+The path has to land in an EditMode test assembly, and both the generator and the lever now check
+that rather than checking that a file exists. A file in a folder no `.asmdef` governs compiles into
+a predefined assembly, which the Test Runner never collects: it looks like a guard, it is not one,
+and until 0.3.0 L4 accepted it. The refusal names the assembly it found and why it was rejected.
+
+After generating, run your EditMode tests once and confirm `WebSlimPreconditionTests` is in the run.
+The run is the guard; the file is only where it lives.
+
 ## Known gaps
 
 - **L1, L2 and L3 declare nothing the guard can check.** Code generation and submodule removal are
@@ -311,11 +331,6 @@ a comparison point. The reference project's 6.3 baseline was 8,915,369 B and its
   named anything other than `submodule_report-<version>.json` is not checked — the tool exposes no
   list of the submodules it knows about, which would be the stronger check. The lever warns when it
   is handed such a file.
-- **`Tools/WebSlim/Generate Precondition Tests` can write a file that never runs.** It writes the
-  L4 precondition test to a path, and a path is not a test assembly: if the folder is not covered by
-  a test asmdef, the file compiles into a predefined assembly, the Test Runner never collects it,
-  and L4 ships believing it is guarded. Point `shaderVariants.preconditionTestPath` at a folder that
-  already holds an EditMode test asmdef, then confirm the fixture appears in your test run.
 - **There is no analyser.** "What holds this asset" and "which packages ship a `Resources` folder"
   are the two questions that found most of this catalogue, and both were answered by hand.
 - **Only the 2D renderer is verified.** `UniversalRendererData.postProcessData`, the 3D path's

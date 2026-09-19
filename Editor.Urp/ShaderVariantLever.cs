@@ -7,6 +7,7 @@ using UnityEditor.Rendering;
 using UnityEngine;
 using WebSlim.BuildLevers.Core;
 using WebSlim.BuildLevers.Guard;
+using WebSlim.BuildLevers.Tools;
 
 namespace WebSlim.BuildLevers.Urp
 {
@@ -46,6 +47,17 @@ namespace WebSlim.BuildLevers.Urp
                     "Run Tools/WebSlim/Generate Precondition Tests first — clearing these variants " +
                     "is only safe while the project has no Light2D or ShadowCaster2D, and that has " +
                     "to be a test, not an assumption.");
+                return false;
+            }
+
+            // The file existing is not the same as the test running, and this lever used to treat
+            // them as the same thing. A precondition test outside every test assembly compiles,
+            // never runs, and leaves L4 clearing variants on the strength of a file nobody executes.
+            if (TestAssemblyProbe.IsCoveredByTestAssembly(settings.PreconditionTestPath,
+                out var refusal) == false)
+            {
+                context.Log.Error($"L4 refused: the precondition test exists but never runs. {refusal}");
+
                 return false;
             }
 

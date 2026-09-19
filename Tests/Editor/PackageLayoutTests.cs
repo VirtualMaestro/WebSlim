@@ -14,7 +14,7 @@ namespace WebSlim.BuildLevers.Tests
     /// </summary>
     public sealed class PackageLayoutTests
     {
-        private const string PackageRoot = "Packages/com.webslim.buildlevers";
+        private const string PackageRoot = "Packages/com.virtualmaestro.webslim";
         private const string CoreAssemblyName = "WebSlim.BuildLevers.Editor";
 
         /// <summary>Assembly-name fragments of the tooling the core must never be linked against.</summary>

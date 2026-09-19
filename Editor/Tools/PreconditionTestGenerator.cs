@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEngine;
 using WebSlim.BuildLevers.Core;
 
 namespace WebSlim.BuildLevers.Tools
@@ -28,17 +29,45 @@ namespace WebSlim.BuildLevers.Tools
         public static void Generate()
         {
             var path = WebSlimSettings.Resolve().ShaderVariants.PreconditionTestPath;
+            var log = new WebSlimLog();
 
-            if (File.Exists(path) &&
-                EditorUtility.DisplayDialog("WebSlim",
-                    $"'{path}' already exists. Overwrite it?", "Overwrite", "Cancel") == false)
+            // Checked before writing, not after: a file that the Test Runner will never collect is
+            // worse than no file at all, because the lever takes its presence for proof.
+            if (TestAssemblyProbe.IsCoveredByTestAssembly(path, out var refusal) == false)
+            {
+                log.Error($"Refusing to write the L4 precondition test. {refusal}");
+
+                return;
+            }
+
+            if (File.Exists(path) && _OverwriteRefused(path, log))
                 return;
 
             Write(path);
             AssetDatabase.Refresh();
 
-            new WebSlimLog().Info($"Wrote the L4 precondition test to '{path}'. It is yours now — " +
-                "the package never edits it again.");
+            log.Info($"Wrote the L4 precondition test to '{path}'. It is yours now — the package " +
+                "never edits it again. Run your EditMode tests once and confirm " +
+                "'WebSlimPreconditionTests' is in the run: that, not the file, is the guard.");
+        }
+
+        /// <summary>
+        /// In batch mode <c>DisplayDialog</c> answers for the user without showing anything, which
+        /// would turn a CI run into a silent overwrite of a file the host owns and may have edited.
+        /// </summary>
+        private static bool _OverwriteRefused(string path, WebSlimLog log)
+        {
+            if (Application.isBatchMode)
+            {
+                log.Error($"'{path}' already exists and this is a batch-mode run, where the overwrite " +
+                    "prompt cannot be shown. Refusing rather than overwriting a file the project " +
+                    "owns: delete it first, or run the command from the editor.");
+
+                return true;
+            }
+
+            return EditorUtility.DisplayDialog("WebSlim",
+                $"'{path}' already exists. Overwrite it?", "Overwrite", "Cancel") == false;
         }
 
         /// <summary>Internal seam: the tests generate into a temp directory.</summary>
