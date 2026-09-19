@@ -2,6 +2,42 @@
 
 All notable changes to `com.webslim.buildlevers` are recorded here.
 
+## [0.2.0] — 2026-09-19
+
+First release from the package's own repository, and the first install into a project that is not
+the reference project: **WatterEscape, Unity 6000.3.24f1, URP 17.3** — two minors below the bed the
+catalogue was measured on. It compiled with no errors, all three optional assemblies resolved, and
+89/89 EditMode tests passed there. The portability claim is now observed rather than asserted.
+
+### Removed
+
+- **The Build Report Tool adapter** (`Editor.BuildReportTool`, `BrtApi`, `BrtReportSink`,
+  `BrtReportCommand`) and the `WEBSLIM_BRT` detector that fed it. It was an optional per-asset
+  report table over a paid Asset Store asset; the core markdown report already answers the same
+  question, and the adapter charged every project that did *not* own the asset two Unity warnings
+  per compile (`…asmdef will not be compiled because it exists outside the Assets folder`) plus a
+  committed, target-group-scoped scripting define that churned `ProjectSettings.asset` between
+  machines. The `IReportSink` seam it plugged into stays, along with the tests that exercise it —
+  an outside reporter can still be added without the core learning about it.
+- **The `WEBSLIM_URP_17_6_OR_NEWER` version define.** Declared since the port and never used by a
+  single line: L3 and L4 compile unchanged against URP 17.3 and 17.6, which the WatterEscape install
+  demonstrated. A define nothing reads is a version claim nothing enforces.
+
+### Documented
+
+- **`Tools/WebSlim/Generate Precondition Tests` can write a file that never runs.** Its default path
+  is `Assets/Tests/EditMode/`, and in a project whose tests live elsewhere that folder is covered by
+  no test asmdef: the file compiles into a predefined assembly, the Test Runner never collects it,
+  and L4 ships believing it is guarded. Reproduced in WatterEscape — 329 tests ran, the fixture was
+  absent, the command logged success and the build exited 0. Recorded under Known gaps; the refusal
+  that should replace the silent write is not written yet.
+- **A package installed from a Git URL is not a testable**, so its tests are invisible until the
+  host adds `"testables": [ "com.webslim.buildlevers" ]`. Until then `-runTests` reports
+  `testcasecount="0"`, `result="Passed"` and exit code 0. The README now says so next to the install
+  line.
+- The README's install section now names a Git URL and a pinned tag, states the verified
+  Unity/URP pairs, and says what a missing optional dependency costs.
+
 ## [0.1.2] — 2026-09-18
 
 A second independent review, over the 0.1.1 fixes. Two of its three findings were defects **in those

@@ -34,28 +34,48 @@ broke" distinguishable from "Unity fixed it".
 
 ## Installation
 
-Copy the package into `Packages/` or add it from a Git URL. The core Editor assembly
-(`WebSlim.BuildLevers.Editor`) **references nothing** and runs on `UnityEditor.Build.Reporting`
-alone, so it installs into a project that has no URP, no Web Stripping Tool, no Build Report Tool
-and no TextMeshPro. A test pins that.
+Add it to `Packages/manifest.json`:
 
-Four optional assemblies light up when their dependency is present:
+```json
+"com.webslim.buildlevers": "https://github.com/VirtualMaestro/WebSlim.git#v0.2.0"
+```
+
+Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the
+same silent drift this package exists to catch.
+
+Then run `Tools/WebSlim/Create Settings Asset` and enable what applies. Without the asset the
+package still runs, on in-memory defaults: every lever enabled, no extra deny patterns, and a guard
+that fails the build.
+
+### Requirements
+
+Unity 6 (`6000.3` or newer) and a Web build target. Verified on **6000.3.24f1 / URP 17.3** and
+**6000.6.1f1 / URP 17.6**.
+
+The core Editor assembly (`WebSlim.BuildLevers.Editor`) **references nothing** and runs on
+`UnityEditor.Build.Reporting` alone, so it installs into a project that has no URP, no Web Stripping
+Tool and no TextMeshPro. A test pins that. Three optional assemblies light up when their dependency
+is present, resolved through `versionDefines`:
 
 | Assembly | Needs | Adds |
 |---|---|---|
 | `…Editor.Urp` | `com.unity.render-pipelines.universal` ≥ 17.0 | L3, L4 |
 | `…Editor.WebStripping` | `com.unity.web.stripping-tool` ≥ 1.3.0 | L2's build/profile/strip loop |
 | `…Editor.TextMeshPro` | `com.unity.ugui` ≥ 2.0 | the font atlas rebuilder (L6) |
-| `…Editor.BuildReportTool` | the Build Report Tool asset | per-asset XML report tables |
 
-URP, the Web Stripping Tool and ugui are packages, so they are resolved with `versionDefines`.
-Build Report Tool is a vendored Asset Store asset with its own asmdef, which `versionDefines` cannot
-see, so an `[InitializeOnLoad]` detector maintains a `WEBSLIM_BRT` scripting define instead — and
-the adapter reaches the tool by reflection rather than by an assembly reference, because a scripting
-define is one compile behind the assets and a hard reference makes the project uncompilable the
-moment the asset is removed.
+A missing dependency costs its levers and nothing else — the assembly is simply not compiled.
 
-Then: `Tools/WebSlim/Create Settings Asset`, and enable what applies.
+### Running the package's own tests
+
+A package installed from a Git URL is not a testable by default, and the Test Runner will show none
+of its tests while reporting **exit code 0 and a passing run**. To see them, add the package to
+`testables`:
+
+```json
+"testables": [ "com.webslim.buildlevers" ]
+```
+
+89 EditMode tests, no scene and no play mode required.
 
 ## The levers
 
@@ -291,10 +311,11 @@ a comparison point. The reference project's 6.3 baseline was 8,915,369 B and its
   named anything other than `submodule_report-<version>.json` is not checked — the tool exposes no
   list of the submodules it knows about, which would be the stronger check. The lever warns when it
   is handed such a file.
-- **`WEBSLIM_BRT` is a committed project setting, and only for the selected build target group.** A
-  colleague without Build Report Tool gets the define removed on their first editor load, which is a
-  diff in `ProjectSettings.asset`; and opening the project on a different target group writes the
-  define there while leaving the previous group's value stale until the platform is switched back.
+- **`Tools/WebSlim/Generate Precondition Tests` can write a file that never runs.** It writes the
+  L4 precondition test to a path, and a path is not a test assembly: if the folder is not covered by
+  a test asmdef, the file compiles into a predefined assembly, the Test Runner never collects it,
+  and L4 ships believing it is guarded. Point `shaderVariants.preconditionTestPath` at a folder that
+  already holds an EditMode test asmdef, then confirm the fixture appears in your test run.
 - **There is no analyser.** "What holds this asset" and "which packages ship a `Resources` folder"
   are the two questions that found most of this catalogue, and both were answered by hand.
 - **Only the 2D renderer is verified.** `UniversalRendererData.postProcessData`, the 3D path's

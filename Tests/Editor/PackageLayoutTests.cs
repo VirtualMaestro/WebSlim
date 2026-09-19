@@ -8,9 +8,9 @@ using UnityEngine;
 namespace WebSlim.BuildLevers.Tests
 {
     /// <summary>
-    /// Keeps the Build Report Tool fork honest. The whole point of the three-assembly split is that
-    /// the core installs into a project that has neither URP nor Build Report Tool; the day someone
-    /// adds a reference to the core assembly, that stops being true and these tests say so.
+    /// Keeps the assembly split honest. The whole point of it is that the core installs into a
+    /// project that has neither URP, nor TextMeshPro, nor the Web Stripping Tool; the day someone
+    /// adds a reference to the core assembly, that stops being true and this test says so.
     /// </summary>
     public sealed class PackageLayoutTests
     {
@@ -66,46 +66,7 @@ namespace WebSlim.BuildLevers.Tests
             Assert.That(optional, Is.Empty,
                 $"'{CoreAssemblyName}' ended up linked against optional tooling: " +
                 string.Join(", ", optional) + ". The core must compile in a project that has " +
-                "neither URP, nor Build Report Tool, nor the Web Stripping Tool.");
-        }
-
-        [Test]
-        public void BrtAdapter_IsConstrainedByDefine()
-        {
-            var path = Path.Combine(PackageRoot, "Editor.BuildReportTool",
-                "WebSlim.BuildLevers.Editor.BuildReportTool.asmdef");
-
-            Assert.That(File.Exists(path), Is.True,
-                $"'{path}' does not exist. The Build Report Tool adapter assembly is what keeps BRT " +
-                "out of the core; without it the fork is gone.");
-
-            var shape = JsonUtility.FromJson<AsmdefShape>(File.ReadAllText(path));
-
-            Assert.That(shape.defineConstraints, Is.Not.Null.And.Contains("WEBSLIM_BRT"),
-                $"'{path}' must declare defineConstraints [\"WEBSLIM_BRT\"]. Without the constraint " +
-                "the assembly is compiled in projects that do not have Build Report Tool and its " +
-                "dangling assembly reference becomes a compile error.");
-        }
-
-        /// <summary>
-        /// The adapter reaches Build Report Tool by reflection, not by an assembly reference. A
-        /// hard reference deadlocks the project: the scripting define that gates this assembly is
-        /// one compile behind the assets, so removing the asset compiles the assembly against a
-        /// reference that no longer resolves, and <c>InitializeOnLoad</c> — the only thing that
-        /// could clear the define — does not run when compilation fails.
-        /// </summary>
-        [Test]
-        public void BrtAdapter_DeclaresNoReferenceToBuildReportTool()
-        {
-            var path = Path.Combine(PackageRoot, "Editor.BuildReportTool",
-                "WebSlim.BuildLevers.Editor.BuildReportTool.asmdef");
-
-            var shape = JsonUtility.FromJson<AsmdefShape>(File.ReadAllText(path));
-            var declared = shape.references ?? Array.Empty<string>();
-
-            Assert.That(declared, Does.Not.Contain("BuildReportTool"),
-                "Referencing BuildReportTool directly makes the project uncompilable the moment " +
-                "the asset is removed, with no way back. Use BrtApi's reflection facade instead.");
+                "neither URP, nor TextMeshPro, nor the Web Stripping Tool.");
         }
 
         [Serializable]

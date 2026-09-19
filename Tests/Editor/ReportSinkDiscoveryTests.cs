@@ -7,9 +7,9 @@ using WebSlim.BuildLevers.Reporting;
 namespace WebSlim.BuildLevers.Tests
 {
     /// <summary>
-    /// The Build Report Tool adapter cannot be exercised without the paid asset, so what is tested
-    /// here is the wiring it plugs into: sinks are found, and a sink that throws costs its own
-    /// output and nothing else.
+    /// The package ships no sink of its own beyond the core markdown; this is the seam an outside
+    /// reporter plugs into, so what is tested is the wiring: sinks are found, and a sink that
+    /// throws costs its own output and nothing else.
     /// <para>
     /// The two sinks below are discovered during real builds as well, because this is an editor
     /// test assembly. They are deliberately inert unless a test arms them.
