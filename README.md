@@ -37,7 +37,7 @@ broke" distinguishable from "Unity fixed it".
 Add it to `Packages/manifest.json`:
 
 ```json
-"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.3.0"
+"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.4.0"
 ```
 
 Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the

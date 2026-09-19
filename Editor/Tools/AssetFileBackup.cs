@@ -53,6 +53,46 @@ namespace WebSlim.BuildLevers.Tools
         }
 
         /// <summary>
+        /// Whether the file on disk is still byte-for-byte the copy, without writing anything.
+        /// <para>
+        /// For a lever that never intends to write the asset at all, this is the whole check: an
+        /// unchanged file needs no restore, and a changed one has to be reported before it is put
+        /// back. The bytes stay private so the comparison cannot be done by a caller re-reading the
+        /// file and comparing it with itself — which is a check that passes always.
+        /// </para>
+        /// </summary>
+        public bool MatchesFileOnDisk(out string difference)
+        {
+            difference = null;
+
+            try
+            {
+                var current = File.ReadAllBytes(Path);
+
+                if (current.Length != _bytes.Length)
+                {
+                    difference = $"{current.Length} bytes on disk against {_bytes.Length} before " +
+                        "the edit";
+
+                    return false;
+                }
+
+                if (current.SequenceEqual(_bytes))
+                    return true;
+
+                difference = $"same length ({_bytes.Length} bytes), different content";
+
+                return false;
+            }
+            catch (Exception exception)
+            {
+                difference = exception.Message;
+
+                return false;
+            }
+        }
+
+        /// <summary>
         /// True only when the file on disk is byte-for-byte the copy again. False means the caller
         /// must say so out loud — the asset is in whatever state the failed edit left it.
         /// </summary>

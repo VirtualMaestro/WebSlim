@@ -49,6 +49,32 @@ namespace WebSlim.BuildLevers.Tests
                 "that it cannot start.");
         }
 
+        /// <summary>
+        /// The comparison L8 leans on, and the shape of a check that cannot fail. Written after the
+        /// first attempt at it re-read the file and compared it with itself — always true, always
+        /// green, and worth exactly nothing. Both directions are asserted here for that reason.
+        /// </summary>
+        [Test]
+        public void MatchesFileOnDisk_IsTrueUntilTheFileActuallyChanges()
+        {
+            var backup = AssetFileBackup.Capture(_path);
+
+            Assert.That(backup.MatchesFileOnDisk(out var difference), Is.True, difference);
+
+            _Dirty();
+            AssetDatabase.SaveAssets();
+
+            Assert.That(backup.MatchesFileOnDisk(out difference), Is.False,
+                "A changed file has to be reported as changed, or a lever that never meant to " +
+                "write the asset would report it untouched while it was not.");
+            Assert.That(difference, Is.Not.Null.And.Not.Empty,
+                "The difference has to be nameable, because it goes into the log line someone " +
+                "reads after the build.");
+
+            Assert.That(backup.Restore(out var failure), Is.True, failure);
+            Assert.That(backup.MatchesFileOnDisk(out _), Is.True);
+        }
+
         [Test]
         public void Restore_UndoesAChangeThatWasAlreadySavedToDisk()
         {

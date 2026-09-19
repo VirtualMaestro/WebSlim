@@ -2,6 +2,48 @@
 
 All notable changes to `com.virtualmaestro.webslim` are recorded here.
 
+## [0.4.0] — 2026-09-19
+
+One lever written, measured and deleted in the same day, and the measurement is the release.
+
+### Added
+
+- **`AssetFileBackup.MatchesFileOnDisk`** — whether the file is still byte-for-byte the copy,
+  without writing anything. A destructive lever that intends to leave the asset untouched needs this
+  and not a restore. The bytes stay private on purpose: the first attempt at the comparison lived in
+  the caller, re-read the file and compared it with itself, which is a check that passes always. The
+  test asserts both directions, because that is the one it would have failed.
+
+### Not shipped: L8, URP internal resource containers
+
+URP 17.6 adds 109,876 B of shaders that no stripper touches — the colour and depth mip pyramids
+(71,475 B), the screen-space reflection shaders (34,407 B) and `UIBackdropFilterComposite`
+(3,994 B). Their containers are `internal` to the pipeline assembly, so
+`IRenderPipelineGraphicsSettingsStripper<T>`, which takes the container as a compile-time generic
+argument, cannot be implemented for them. L8 reached the settings list through public API instead and
+removed the entries for the duration of a build.
+
+It was worth **−815 B**, and 332 B of that was the settings asset itself shrinking in the player. All
+six shaders shipped in both halves of the pair, identical bytes, 1530 packed sources either way.
+
+Two further edits, each a real build, said why: deleting the containers from the asset on disk had
+URP regenerate them on load, and nulling their shader fields on disk had URP refill them via the
+`ResourcePath` reload. The shaders are pulled in by the AssetDatabase dependency scan over the global
+settings asset, and URP repairs that asset before a build can see any edit to it.
+
+So L8 is deleted rather than kept for a future URP version: its mechanism edits the in-memory list,
+which is not what the scan reads. It could not have paid on any version, not merely on this one. A
+lever that cannot deliver the category it is named after is the silent failure this package exists to
+prevent, one level up.
+
+The SSR half remains a genuine upstream defect — `ScreenSpaceReflectionRendererFeature` and URP's own
+stripper for that container are both inside `#if URP_SCREEN_SPACE_REFLECTION` while the container is
+not, and it declares `isAvailableInPlayerBuild => true`. With the define off, 34,407 B ship for a
+feature whose type does not exist. Only a fix upstream can collect it.
+
+Measured on Unity 6000.6.2f1 / URP 17.6. Recorded in `docs/webgl-size-levers.md` in the reference
+project.
+
 ## [0.3.0] — 2026-09-19
 
 The defect the first foreign install found, fixed at its root, plus the rename that was cheapest to
