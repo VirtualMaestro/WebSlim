@@ -37,7 +37,7 @@ broke" distinguishable from "Unity fixed it".
 Add it to `Packages/manifest.json`:
 
 ```json
-"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.4.1"
+"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.4.2"
 ```
 
 Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the
@@ -95,7 +95,7 @@ without the levers. A number without an editor version is a false claim waiting 
 |---|---|---|
 | L1 wasm release profile | part of −871,100 B (L1 + L3–L5) | wasm size |
 | L2 submodule stripping | wasm −1,158,688 B (−19.8 %) | wasm size |
-| L3 URP resource containers | ≈0 on a 2D project; still strips all three containers | the strippers' own record |
+| L3 URP resource containers | ≈0 on a 2D project (−624 B on 6000.6.2f1); strips the XR and VRS containers, while URP 17.6 strips the debug-shader one itself | the strippers' own record, Core's stripping dump |
 | L4 shader variants | Shaders 439.1 → 175.0 KB | report category |
 | L5 skybox / lighting data | `unity_builtin_extra` 538,829 to 6,476 B | guard + report |
 | L6 font atlas | −197 KB uncompressed, −54 KB on the wire | report category |
@@ -191,6 +191,12 @@ shaders and two VRS shaders were all still present in a build where every contai
 removed. That is why L3 declares nothing for the guard to check: removing a container does not imply
 the absence of what it referenced. Keep the lever — it is free, and on a 3D project the containers
 are not nearly empty.
+
+**Re-measured on 6000.6.2f1 (2026-09-23):** L3 alone, as a single-lever pair. With it, two
+containers leave the player, not three: URP 17.6 already strips `UniversalRenderPipelineDebugShaders`
+from a release build by itself, so L3's `removed 3` log line counts one container it did not need
+to remove. The same 1528 packed sources ship either way, and the settings asset shrinks by 624 B.
+wasm is byte-identical.
 
 ### L4 — shader variant stripping
 
@@ -310,6 +316,12 @@ a comparison point. The reference project's 6.3 baseline was 8,915,369 B and its
   `Content-Encoding: br`; on a host that does not, such as GitHub Pages, the first load stops on a
   `SyntaxError` alert. The right value depends on the host, not the build, so a lever cannot choose
   it. The size report prints the current value.
+- **Stripping the utility shaders** (`CoreBlit`, `CoreBlitColorAndDepth`, `CoreCopy`, `CopyDepth`,
+  `FallbackError`, `Sampling`). Clearing every variant of all six, which gives a player that cannot
+  draw, was worth **−10,596 B** on the wire on 6000.6.2f1 (−92,668 B uncompressed). `CoreBlit`'s
+  25 passes carry almost one variant each, so only whole passes could go. `Blitter` is public API,
+  and a wrong pass renders nothing, with no error. A safe subset is at the noise floor and would need
+  a per-project allowlist, so there is no lever.
 
 ## The L4 precondition test
 

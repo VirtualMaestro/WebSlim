@@ -2,6 +2,19 @@
 
 All notable changes to `com.virtualmaestro.webslim` are recorded here.
 
+## [0.4.2] — 2026-09-23
+
+Documentation only. No code changed since 0.4.0.
+
+### Changed
+
+- README, L3: re-measured on 6000.6.2f1 as a single-lever pair. It takes two containers off the
+  player, the XR and VRS ones, and pays −624 B on a 2D project. URP 17.6 strips
+  `UniversalRenderPipelineDebugShaders` by itself, so L3's `removed 3` log line counts one container
+  it did not need to remove. The lever table says so too.
+- README, "What is not here": the utility shaders (`CoreBlit` and five more). The ceiling with every
+  variant stripped is −10,596 B on the wire, so there is no lever.
+
 ## [0.4.1] — 2026-09-23
 
 Documentation only. No code changed, so a project on 0.4.0 builds the same player.
