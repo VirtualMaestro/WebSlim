@@ -37,7 +37,7 @@ broke" distinguishable from "Unity fixed it".
 Add it to `Packages/manifest.json`:
 
 ```json
-"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.4.0"
+"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.4.1"
 ```
 
 Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the
@@ -49,8 +49,8 @@ that fails the build.
 
 ### Requirements
 
-Unity 6 (`6000.3` or newer) and a Web build target. Verified on **6000.3.24f1 / URP 17.3** and
-**6000.6.1f1 / URP 17.6**.
+Unity 6 (`6000.3` or newer) and a Web build target. Verified on **6000.3.24f1 / URP 17.3**,
+**6000.6.1f1 / URP 17.6** and **6000.6.2f1 / URP 17.6**.
 
 The core Editor assembly (`WebSlim.BuildLevers.Editor`) **references nothing** and runs on
 `UnityEditor.Build.Reporting` alone, so it installs into a project that has no URP, no Web Stripping
@@ -83,6 +83,13 @@ Every number below was measured on the reference project — **Unity 6000.6.1f1,
 renderer, Addressables, WebGL2, Brotli** — as a matched pair, the same project built with and
 without the levers. A number without an editor version is a false claim waiting to happen: the
 6.3 → 6.6 upgrade changed L2's worth by 38 % and made L7 redundant outright.
+
+> **These are per-lever worths against each other, and they stand.** They come from a pair built
+> before the reference project fixed an Addressables preservation bug, so the *absolute* totals of
+> that pair are the sizes of an under-preserved build. Each lever's figure was still measured inside
+> one pair on one day, which is what makes it comparable. The current headline for the reference
+> project, re-measured on **6000.6.2f1** with correct preservation, is **8,776,164 B → 6,727,179 B,
+> −23.3 %** for all levers together. The individual levers were not re-measured on that editor.
 
 | Lever | Measured worth (6000.6.1f1) | Verified by |
 |---|---|---|
@@ -298,6 +305,11 @@ a comparison point. The reference project's 6.3 baseline was 8,915,369 B and its
   the sibling folders; `Prefabs/Scripts` holds types the pipeline itself uses.
 - **A build-mode toggle.** The reference project removes its own tooling packages before a player
   build. That is host-specific plumbing, not a size lever.
+- **`decompressionFallback` off.** It is worth **90,892 B of `loader.js`** (−58,161 B after Brotli)
+  on 6000.6.2f1 and changes no other file, byte for byte. It only works when the host sends
+  `Content-Encoding: br`; on a host that does not, such as GitHub Pages, the first load stops on a
+  `SyntaxError` alert. The right value depends on the host, not the build, so a lever cannot choose
+  it. The size report prints the current value.
 
 ## The L4 precondition test
 

@@ -2,6 +2,25 @@
 
 All notable changes to `com.virtualmaestro.webslim` are recorded here.
 
+## [0.4.1] — 2026-09-23
+
+Documentation only. No code changed, so a project on 0.4.0 builds the same player.
+
+### Added
+
+- **`AGENTS.md`**: the package's operating surface for an agent installing it. It lists the
+  settings asset, the environment variables, the `-executeMethod` entry points, the
+  `versionDefines` gates, and the two rules a measurement must follow. It has no numbers.
+
+### Changed
+
+- README: **6000.6.2f1 / URP 17.6** added to the verified editors, and the per-lever worths are
+  said to come from a pair measured before the reference project fixed its Addressables
+  preservation. They still compare lever against lever; the current headline is
+  8,776,164 → 6,727,179 B (−23.3 %).
+- README: `decompressionFallback` is listed under "What is not here, and why". Turning it off saves
+  90,892 B of `loader.js` and works only on a host that sends `Content-Encoding: br`.
+
 ## [0.4.0] — 2026-09-19
 
 One lever written, measured and deleted in the same day, and the measurement is the release.
