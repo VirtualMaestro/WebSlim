@@ -29,7 +29,7 @@ the point, and it is why this is a minor version.
 
 ### Added
 
-- `Documentation~/research-2026-09-size-levers-6000.3-6000.6.md`: research on further size levers
+- `Research~/2026-09-size-levers-6000.3-6000.6.md`: research on further size levers
   for 6000.3 and 6000.6 — hypotheses for matched pairs, not a catalogue.
 
 ## [0.4.2] — 2026-09-23
