@@ -53,6 +53,7 @@ namespace WebSlim.BuildLevers.Reporting
             var onDisk = _AppendOutputFiles(text, summary.outputPath);
             _AppendPackedAssets(text, index);
             _AppendGraphicsSettingsStripping(text);
+            EngineModules.Append(text, EngineModules.From(report));
 
             var markdown = text.ToString();
 

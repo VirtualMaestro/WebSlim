@@ -64,12 +64,20 @@ no TextMeshPro. The rest light up through `versionDefines`:
 
 If a lever appears to do nothing, check its assembly is compiled at all before debugging the lever.
 
+Not every lever is a pre-build callback. L9 (Brotli window 24) runs after the build, and again at
+the end of L2's strip pass. L10 (3D physics backend off) is opt-in through `disable3dPhysics`, and it
+persists a project setting, as L1 does.
+
 ## The guard
 
 The guard fails the build when an asset a lever reported removing is still in the player. That is
 the package's point: a lever that quietly stops paying after an engine upgrade is indistinguishable
 from a lever the engine made redundant, and both read as a zero delta. `WEBSLIM_LEVERS_OFF=1`
 disables it, because a zero-point build is *supposed* to contain every denied asset.
+
+A second guard, `EngineModuleGuard`, compares the engine modules the build links with
+`allowedEngineModules`, when that list is not empty. Every size report lists the modules and the
+reasons the build gives for each one.
 
 ## Do not
 

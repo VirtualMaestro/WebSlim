@@ -46,6 +46,22 @@ namespace WebSlim.BuildLevers.Core
         [Tooltip("Settings for L6, the font atlas rebuild tool.")]
         [SerializeField] private FontAtlasSettings fontAtlas = new FontAtlasSettings();
 
+        [Tooltip("L9: the Brotli window, in bits, the build's compressed files are rewritten with. " +
+            "Unity uses 22; 24 is the largest standard window and what the measurement used. " +
+            "22 or less leaves Unity's compression alone.")]
+        [Range(22, 24)]
+        [SerializeField] private int brotliWindow = 24;
+
+        [Tooltip("L10: set the 3D physics backend to none, so PhysX leaves the player. Off by " +
+            "default: a project that uses 3D physics would build fine and have none at runtime. The " +
+            "lever still refuses if any scene or prefab carries a 3D physics component.")]
+        [SerializeField] private bool disable3dPhysics;
+
+        [Tooltip("Engine modules this project expects in its player, e.g. Core, UI, Physics2D. A build " +
+            "that links a module not on the list is a guard violation, with the reasons the build " +
+            "gives for it. Empty: no check, the size report still lists every module and why.")]
+        [SerializeField] private List<string> allowedEngineModules = new List<string>();
+
         public IReadOnlyList<string> DisabledLeverIds => disabledLeverIds;
 
         public IReadOnlyList<string> ExtraDenyPatterns => extraDenyPatterns;
@@ -61,6 +77,12 @@ namespace WebSlim.BuildLevers.Core
             submoduleStripping ?? (submoduleStripping = new SubmoduleStrippingProfileSettings());
 
         public FontAtlasSettings FontAtlas => fontAtlas ?? (fontAtlas = new FontAtlasSettings());
+
+        public int BrotliWindow => brotliWindow;
+
+        public bool Disable3dPhysics => disable3dPhysics;
+
+        public IReadOnlyList<string> AllowedEngineModules => allowedEngineModules;
 
         public string ReportDirectory =>
             string.IsNullOrWhiteSpace(reportDirectory) ? "Builds/" : reportDirectory;

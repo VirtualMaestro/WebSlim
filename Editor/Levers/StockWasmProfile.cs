@@ -41,6 +41,10 @@ namespace WebSlim.BuildLevers.Levers
                 Il2CppCodeGeneration.OptimizeSpeed);
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL,
                 ManagedStrippingLevel.Minimal);
+
+            // A new project links PhysX. L10 is what takes it out.
+            var physics = new DynamicsManagerBackend();
+            physics.Current = PhysicsBackendLever.PhysXBackendId;
             AssetDatabase.SaveAssets();
 
             new WebSlimLog().Info("Stock Web player settings written: exceptionSupport " +
@@ -49,7 +53,8 @@ namespace WebSlim.BuildLevers.Levers
                 $"{PlayerSettings.WebGL.enableSubmoduleStrippingCompatibility}, codeOptimization " +
                 $"{UserBuildSettings.codeOptimization}, il2cppCodeGeneration " +
                 $"{PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.WebGL)}, managedStripping " +
-                $"{PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.WebGL)}. This is the zero " +
+                $"{PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.WebGL)}, physics backend " +
+                $"0x{physics.Current:X8}. This is the zero " +
                 "point a levers-on build is measured against.");
         }
     }

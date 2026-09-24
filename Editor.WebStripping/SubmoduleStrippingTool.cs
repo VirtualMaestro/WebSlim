@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEngine;
 using WebSlim.BuildLevers.Core;
 using WebSlim.BuildLevers.Levers;
+using WebSlim.BuildLevers.Tools;
 
 namespace WebSlim.BuildLevers.WebStripping
 {
@@ -22,6 +23,13 @@ namespace WebSlim.BuildLevers.WebStripping
 
         private const string SettingsPath = "Assets/DefaultSubmoduleStrippingSettings.asset";
         private const string LeverId = "L2";
+
+        // wasm2023's feature set, which is what the build was compiled with. The input fails to
+        // validate if it uses anything outside it, and then the pass is skipped rather than guessed.
+        private const string WasmFeatures = "--enable-sign-ext --enable-nontrapping-float-to-int " +
+            "--enable-bulk-memory --enable-simd --enable-exception-handling --enable-mutable-globals";
+
+        private static string WasmOptPath => ExternalProcess.WebBuildTool("Emscripten", "binaryen", "bin", "wasm-opt");
 
         /// <summary>
         /// A release build the strip pass can actually work on. The tool maps wasm functions to
@@ -174,6 +182,115 @@ namespace WebSlim.BuildLevers.WebStripping
             }
 
             _RequireShrunkWasm(log, stripped, before, _WasmBytes());
+            _OptimizeAgain(log, options);
+            _Recompress(log);
+        }
+
+        /// <summary>
+        /// One more <c>wasm-opt -Oz</c> over the stripped wasm. The tool already runs its own pass
+        /// straight after it removes functions. The whole -Oz pipeline over that output was still
+        /// worth −41,937 B on the wire on 6000.6.2f1 (4,812,241 to 4,770,304 B), and every demo of
+        /// the reference project played. <c>--converge</c> added only −185 B for twelve minutes,
+        /// so this is a single pass. If the pass fails, the stripped wasm stays as it is.
+        /// </summary>
+        private static void _OptimizeAgain(WebSlimLog log, SubmoduleStrippingProfileSettings options)
+        {
+            if (options.SecondOptimizePass == false)
+            {
+                log.Verbose("L2: second -Oz pass off (submoduleStripping.secondOptimizePass).");
+                return;
+            }
+
+            if (PlayerSettings.WebGL.wasm2023 == false)
+            {
+                log.Info("L2: second -Oz pass skipped. It enables wasm2023's feature set, and this " +
+                    "build is not wasm2023.");
+                return;
+            }
+
+            var wasm = _WasmFiles().SingleOrDefault();
+
+            if (wasm == null)
+            {
+                log.Warn("L2: second -Oz pass skipped: no single wasm file in the build.");
+                return;
+            }
+
+            var compressed = BrotliRecompressor.IsBrotliFile(wasm);
+
+            if (compressed == false && wasm.EndsWith(".wasm", StringComparison.OrdinalIgnoreCase) == false)
+            {
+                log.Info("L2: second -Oz pass skipped. The wasm is gzip-compressed, and the pass reads " +
+                    "only Brotli or uncompressed files.");
+                return;
+            }
+
+            var input = wasm + ".webslim-in";
+            var output = wasm + ".webslim-out";
+            var packed = wasm + ".webslim-packed";
+
+            try
+            {
+                if (compressed && BrotliRecompressor.Decompress(wasm, input, log) == false)
+                    return;
+
+                if (compressed == false)
+                    File.Copy(wasm, input, true);
+
+                if (ExternalProcess.Run(WasmOptPath, $"\"{input}\" -o \"{output}\" {WasmFeatures} -Oz",
+                        log, LeverId) == false)
+                {
+                    log.Warn("L2: second -Oz pass failed; the stripped wasm is kept as it is.");
+                    return;
+                }
+
+                if (compressed && BrotliRecompressor.Compress(output, packed, BrotliRecompressor.UnityWindow,
+                        BrotliRecompressor.HasUnityMarker(wasm), log) == false)
+                    return;
+
+                if (compressed == false)
+                    File.Copy(output, packed, true);
+
+                var before = new FileInfo(wasm).Length;
+                var after = new FileInfo(packed).Length;
+
+                if (after >= before)
+                {
+                    log.Info($"L2: second -Oz pass: {before:N0} to {after:N0} B, not smaller; kept the " +
+                        "stripped wasm.");
+                    return;
+                }
+
+                File.Copy(packed, wasm, true);
+                log.Info($"L2: second -Oz pass: wasm {before:N0} to {after:N0} B ({after - before:N0} B).");
+
+                var record = LeverRunRecord.Load(LeverRunRecord.DefaultPath, out _);
+                record?.Note($"L2 second -Oz pass wasm {before:N0} to {after:N0} B");
+                record?.Save(LeverRunRecord.DefaultPath);
+            }
+            finally
+            {
+                File.Delete(input);
+                File.Delete(output);
+                File.Delete(packed);
+            }
+        }
+
+        /// <summary>
+        /// L9 once the wasm is final. The strip pass, and the second -Oz pass after it, write the
+        /// wasm with Unity's window, so the recompression that ran after the build is undone here.
+        /// </summary>
+        private static void _Recompress(WebSlimLog log)
+        {
+            var settings = WebSlimSettings.Resolve();
+
+            if (settings.IsDisabled(BrotliRecompressor.LeverId))
+            {
+                log.Verbose($"{BrotliRecompressor.LeverId}: disabled in this project.");
+                return;
+            }
+
+            BrotliRecompressor.Recompress(WebSlimBuild.DefaultOutputPath, settings.BrotliWindow, log);
         }
 
         /// <summary>
@@ -218,11 +335,45 @@ namespace WebSlim.BuildLevers.WebStripping
 
         private static void _PrepareForStripping()
         {
+            _DeleteStaleBackups(new WebSlimLog());
+
             // L1 runs as a build callback and would set the symbols back to Off mid-build.
             WebSlimSession.KeepDebugSymbols = true;
             PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Embedded;
             PlayerSettings.WebGL.enableSubmoduleStrippingCompatibility = true;
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>
+        /// Deletes the stripping tool's backup of the previous build before a new one is made.
+        /// <para>
+        /// <c>StripBuild</c> treats an existing <c>WebGL.wasm.unityweb.bak</c> as "this build was
+        /// stripped before" and restores it over the wasm it was given, then strips that. The
+        /// backup lives in <c>Library/</c>, in a folder named after the build GUID. The tool
+        /// deletes it before a rebuild only when <c>build-guid.txt</c> is still in the output
+        /// folder. If the output folder was deleted and the project is unchanged (so the GUID is
+        /// the same), the new build is silently replaced by the previous one. Measured on
+        /// 6000.6.2f1: a fresh 8,032,634 B wasm was stripped from the previous build's
+        /// 8,022,646 B backup, and the log still reported the fresh size as "before".
+        /// </para>
+        /// </summary>
+        private static void _DeleteStaleBackups(WebSlimLog log)
+        {
+            var root = Path.Combine("Library", "com.unity.web.stripping-tool");
+
+            if (Directory.Exists(root) == false)
+                return;
+
+            var pattern = Path.GetFileName(WebSlimBuild.DefaultOutputPath) + "-*";
+
+            foreach (var folder in Directory.GetDirectories(root, pattern))
+            {
+                foreach (var backup in Directory.GetFiles(folder, "*.bak"))
+                {
+                    File.Delete(backup);
+                    log.Verbose($"L2: deleted the previous build's backup '{backup}' before a new build.");
+                }
+            }
         }
 
         /// <summary>
@@ -242,16 +393,16 @@ namespace WebSlim.BuildLevers.WebStripping
             return build;
         }
 
-        private static long _WasmBytes()
+        private static long _WasmBytes() => _WasmFiles().Sum(file => new FileInfo(file).Length);
+
+        private static string[] _WasmFiles()
         {
             var directory = Path.Combine(WebSlimBuild.DefaultOutputPath, "Build");
 
             if (Directory.Exists(directory) == false)
-                return 0;
+                return Array.Empty<string>();
 
-            return new DirectoryInfo(directory)
-                .GetFiles("*.wasm*", SearchOption.AllDirectories)
-                .Sum(file => file.Length);
+            return Directory.GetFiles(directory, "*.wasm*", SearchOption.AllDirectories);
         }
     }
 }

@@ -2,6 +2,47 @@
 
 All notable changes to `com.virtualmaestro.webslim` are recorded here.
 
+## [0.6.0] — 2026-09-24
+
+Two new levers, a second optimisation pass in L2, and a fix for L2 stripping the wrong build. On the
+reference project, 6000.6.2f1, the build goes from 6,731,381 B (0.5.0) to 6,075,959 B. That is
+−47.3 % against a zero point that now includes Unity's default IL2CPP settings and PhysX.
+
+### Added
+
+- **L9, Brotli window 24.** Every Brotli file in `Build/` is recompressed at window 24 (16 MB)
+  instead of Unity's 22 (4 MB), with Unity's loader marker kept. It runs after the build and again
+  at the end of L2's strip pass. A file is replaced only if it round-trips byte for byte and got
+  smaller. Measured on 6000.6.2f1: −110,541 B for the reference build. Setting `brotliWindow`,
+  default 24; 22 or less turns it off.
+- **L10, 3D physics backend off (opt-in).** It sets the physics backend to none so that PhysX is
+  stripped: −500,653 B (−7.6 %) on the 2D reference project, 6000.6.2f1. It refuses when a scene
+  or prefab carries a 3D physics component, and logs an error if one appears after the backend was
+  turned off. Setting `disable3dPhysics`, default off. `StockWasmProfile.Apply` now resets the
+  backend to PhysX.
+- **Engine modules in the size report, and a module guard.** The report lists every engine module
+  with the reasons the build gives for it (`BuildReport.strippingInfo`). A non-empty
+  `allowedEngineModules` fails the build, or warns under `guardSeverity: WarnOnly`, when a module
+  outside the list is linked.
+- **L2 runs `wasm-opt -Oz` once more** over the stripped wasm, on wasm2023 builds only:
+  −41,937 B on 6000.6.2f1. Setting `submoduleStripping.secondOptimizePass`, default on.
+
+### Fixed
+
+- **L2 could strip the previous build instead of the new one.** The stripping tool restores an
+  existing `.bak` from `Library/` over the wasm it is given. It deletes that backup before a
+  rebuild only if `build-guid.txt` survived in the output folder. With the output folder deleted
+  and the project unchanged, a fresh 8,032,634 B wasm was stripped from the previous build's
+  8,022,646 B backup, and the log reported the fresh size as "before". `Build For Stripping` now
+  deletes the backups first.
+
+### Measured
+
+- **L1's two 0.5.0 settings, priced on 6000.6.2f1** (2026-09-24), one at a time against the full
+  levers-on build: IL2CPP `OptimizeSize` is worth −744,536 B (−10.0 %) and managed stripping `High`
+  −1,393,716 B (−17.2 %). Both shrink `.data` as well as wasm. With the 0.5.0 zero point, the
+  reference project's total becomes 11,524,374 B → 6,731,381 B, −41.6 %.
+
 ## [0.5.0] — 2026-09-24
 
 L1 now owns two more player settings. A project that updates builds a different player: that is

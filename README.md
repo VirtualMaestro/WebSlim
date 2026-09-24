@@ -37,7 +37,7 @@ broke" distinguishable from "Unity fixed it".
 Add it to `Packages/manifest.json`:
 
 ```json
-"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.5.0"
+"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.6.0"
 ```
 
 Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the
@@ -88,17 +88,20 @@ without the levers. A number without an editor version is a false claim waiting 
 > before the reference project fixed an Addressables preservation bug, so the *absolute* totals of
 > that pair are the sizes of an under-preserved build. Each lever's figure was still measured inside
 > one pair on one day, which is what makes it comparable. The current headline for the reference
-> project, re-measured on **6000.6.2f1** with correct preservation, is **8,776,164 B → 6,727,179 B,
-> −23.3 %** for all levers together. The individual levers were not re-measured on that editor.
+> project, re-measured on **6000.6.2f1** with correct preservation and a 0.5.0 zero point, is
+> **11,524,374 B → 6,075,959 B, −47.3 %** for all levers together, L9 and L10 included. Of the
+> other levers, only L3, L9, L10 and L1's two 0.5.0 settings have been re-measured on that editor.
 
 | Lever | Measured worth (6000.6.1f1) | Verified by |
 |---|---|---|
-| L1 wasm release profile | part of −871,100 B (L1 + L3–L5) | wasm size |
+| L1 wasm release profile | part of −871,100 B (L1 + L3–L5); on 6000.6.2f1 `OptimizeSize` alone −744,536 B (−10.0 %) and `High` alone −1,393,716 B (−17.2 %) | wasm and `.data` size |
 | L2 submodule stripping | wasm −1,158,688 B (−19.8 %) | wasm size |
 | L3 URP resource containers | ≈0 on a 2D project (−624 B on 6000.6.2f1); strips the XR and VRS containers, while URP 17.6 strips the debug-shader one itself | the strippers' own record, Core's stripping dump |
 | L4 shader variants | Shaders 439.1 → 175.0 KB | report category |
 | L5 skybox / lighting data | `unity_builtin_extra` 538,829 to 6,476 B | guard + report |
 | L6 font atlas | −197 KB uncompressed, −54 KB on the wire | report category |
+| L10 3D physics backend off (opt-in) | −500,653 B (−7.6 %) on 6000.6.2f1, 2D project | wasm size, the `L10:` log line |
+| L9 Brotli window 24 | −110,541 B on 6000.6.2f1 (wasm −107,952, `.data` −2,589) | file sizes, the `L9:` log line |
 
 ### L1 — wasm release profile
 
@@ -107,9 +110,12 @@ generic code, and managed code nothing statically reaches. `exceptionSupport = N
 `debugSymbolMode = Off`, `codeOptimization = DiskSizeLTO`, IL2CPP code generation `OptimizeSize`,
 managed stripping `High`, and optionally `wasm2023`.
 
-**Not yet measured:** the IL2CPP code generation and managed stripping settings were added in
-0.5.0, after the −871,100 B above was measured. Their worth needs its own matched pair, with
-`StockWasmProfile.Apply` run before the zero-point half — it now resets both.
+**Measured on 6000.6.2f1 (2026-09-24), one setting at a time against the full levers-on build:**
+IL2CPP `OptimizeSize` is worth −744,536 B (−10.0 %; wasm −478,872, `.data` −265,664), and managed
+stripping `High` −1,393,716 B (−17.2 %; wasm −705,329, `.data` −688,360). The two do not add up,
+because each was measured with the other one on. Both shrink `.data` too, through the IL2CPP
+metadata that ships with the surviving types, so judge them on the whole build and not on wasm
+alone.
 
 **Mechanism:** player settings, written to the global settings during the build's preprocess
 callback. A build profile carrying serialized overrides silently shipped a 33 MB wasm on the
@@ -172,6 +178,23 @@ Judge it by the wasm size, never the exit code — the package records the befor
 fails loudly if the wasm did not shrink. In `release` mode (`MissingSubmoduleErrorHandling = Ignore`)
 an unplayed code path dies silently in the browser, which is why the package defaults to `LogError`
 instead: the first run should surface a missing path as a console line, not a dead build.
+
+**Second `-Oz` pass (since 0.6.0).** After the strip, L2 runs `wasm-opt -Oz` once more over the
+stripped wasm. The tool's own pass has already run by then, but the whole `-Oz` pipeline still found
+**−41,937 B** on the wire on 6000.6.2f1 (4,812,241 → 4,770,304 B). All three demos of the reference
+project played. `--converge` found only −185 B more and took twelve minutes, so the package runs a
+single pass. It runs only on a `wasm2023` build, because the feature set it enables is wasm2023's.
+If validation or the pass itself fails, the stripped wasm is kept and a warning is logged. Turn it
+off with `submoduleStripping.secondOptimizePass`.
+
+**⚠ A stale backup is stripped instead of the new build.** `StripBuild` treats an existing
+`WebGL.wasm.unityweb.bak` under `Library/com.unity.web.stripping-tool/` as "stripped before". It
+restores that file over the wasm it was given, and strips the restored file. The tool deletes the
+backup before a rebuild only when `build-guid.txt` is still in the output folder. So deleting the
+output folder and rebuilding an unchanged project (same build GUID) strips the *previous* build,
+while the log still reports the new build's size as "before". The only sign is the tool's
+`Restoring original wasm file for stripping.` line. Since 0.6.0, `Build For Stripping` deletes those
+backups before it builds.
 
 **How to verify it paid:** the recorded wasm delta in the log and in the run record.
 
@@ -302,6 +325,80 @@ The tool checks both **before anything reaches disk**, and restores the asset wh
 fails — it does not write a damaged font and report it afterwards, which is what it did until that
 was measured.
 
+### L10 — 3D physics backend off (opt-in)
+
+**Removes:** PhysX. Every player whose 3D physics backend is PhysX (Unity's default) links it and
+starts a PhysX scene, even when nothing in the game has a collider. L10 sets
+`Project Settings > Physics > GameObject SDK` to none (`m_CurrentBackendId` 0xDECAFBAD in
+`DynamicsManager.asset`). The engine-code stripper then drops PhysX.
+
+**Measured on 6000.6.2f1, reference 2D project:** −500,653 B for the build, −7.6 % (wasm
+4,662,352 → 4,165,104 B, `framework.js` −4,186 B, `.data` within noise). All three demos played, and 2D physics, which is a
+separate module, was unaffected.
+
+**⚠ Opt-in, because it fails silently.** In a project that uses 3D physics, rigidbodies stop moving
+and raycasts hit nothing, and the build still succeeds. Turn it on with `disable3dPhysics`. Even
+then, the lever refuses when any `.unity` or `.prefab` under `Assets/` carries a 3D physics
+component (Rigidbody, any 3D collider, CharacterController, joints, Cloth, ArticulationBody). The
+scan covers every scene and not only the build scenes, so Addressables scenes are included.
+**Script-only use is not visible to it**, for example `Physics.Raycast` against colliders that are
+added at runtime.
+
+**Mechanism:** a persisted project setting, like L1's player settings. The backend stays none after
+the build, in the editor too. `StockWasmProfile.Apply` puts PhysX back for a zero-point build. If a
+3D physics component appears after the backend was set to none, the lever logs an **error** naming
+it. It does not switch the backend back itself, because that is the project's decision.
+
+**How to verify it paid:** the wasm size, and the player's own log line
+`[Physics::Module] Initialized fallback backend` with no `Selected backend ... PhysX` after it.
+
+**The guard cannot check L10:** PhysX is engine code, not an asset.
+
+### L9 — Brotli window 24
+
+**Removes:** transport bytes. Unity compresses the build with its bundled `brotli` at the encoder's
+default window, 22 bits (4 MB). A stripped wasm is ~18 MB uncompressed, so a 4 MB window cannot see
+repeats that are further apart than that. L9 decompresses every Brotli file in `Build/` and
+recompresses it at window 24 (16 MB), the largest *standard* window. It keeps Unity's
+`UnityWeb Compressed Content (brotli)` marker, which the loader uses to tell Brotli from gzip.
+
+**Measured on 6000.6.2f1:** −110,541 B for the whole build (wasm 4,770,304 → 4,662,352 B, `.data`
+1,737,298 → 1,734,709 B, `framework.js` not smaller and left alone). Offline, on the plain stripped
+wasm, window 24 alone was worth −107,743 B.
+
+**Mechanism:** a post-build callback, plus a second run at the end of L2's strip pass. The strip
+pass rewrites the wasm with Unity's window. A file is replaced only if its recompressed form
+decompresses back to the same bytes and is smaller. The player gets identical bytes; only the
+encoding on the wire changes.
+
+**⚠ Never go past 24.** Brotli's "large window" extension is not decodable by browsers. Window 24 is
+decoded by every browser's native `Content-Encoding: br` and by Unity's JavaScript fallback decoder.
+The reference project was verified through the fallback decoder (served without the header).
+
+**Precondition:** Brotli compression. A gzip `.unityweb` has no marker and is skipped.
+
+**How it fails silently:** it does not shrink anything and says so in the `L9:` line. A missing
+`brotli` binary (Web module not installed) is a warning, and the build keeps Unity's compression.
+
+**How to verify it paid:** the `L9: Brotli window 24: X to Y B` log line, and the file sizes.
+
+Set `brotliWindow` to 22 to turn it off, or add `L9` to `disabledLeverIds`.
+
+## Engine modules: report and guard
+
+Every size report has an **Engine modules** section. It lists each module the player links, with the
+reasons `BuildReport.strippingInfo.GetReasonsForIncluding` gives for it. A reason such as
+`Required by UIElements Module` means removing that module removes this one too. On the reference 2D
+project the section showed UI Toolkit held by four native classes (`PanelRenderer`, `UIRenderer`,
+`UIAnimationBinder`, `UIAnimationClip`), and IMGUI, InputForUI, TextCoreTextEngine and part of
+Physics held by UI Toolkit.
+
+Set `allowedEngineModules` to the modules the project means to ship, and a build that links any
+other module becomes a guard violation (same `guardSeverity` as the asset guard). The violation names
+the module and its reasons. Removing a module saves little once stripping works. The value of the
+list is enforcement: a stray `Rigidbody` or a package that brings UI Toolkit in fails the build on
+the day it lands. An empty list checks nothing.
+
 ## The matched-pair method
 
 Every number in this catalogue comes from the same project built twice on the same editor: once with
@@ -373,7 +470,9 @@ The run is the guard; the file is only where it lives.
   named anything other than `submodule_report-<version>.json` is not checked — the tool exposes no
   list of the submodules it knows about, which would be the stronger check. The lever warns when it
   is handed such a file.
-- **There is no analyser.** "What holds this asset" and "which packages ship a `Resources` folder"
-  are the two questions that found most of this catalogue, and both were answered by hand.
+- **Only half an analyser.** "Why is this engine module in my build" is answered since 0.6.0: the
+  size report lists every module with the reasons the build gives for it, and `allowedEngineModules`
+  turns that list into a guard. "What holds this asset" and "which packages ship a `Resources`
+  folder" are still answered by hand.
 - **Only the 2D renderer is verified.** `UniversalRendererData.postProcessData`, the 3D path's
   largest asset lever, is not exercised by the reference project.

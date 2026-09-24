@@ -24,6 +24,11 @@ namespace WebSlim.BuildLevers.Core
             "first run of this package should surface an unplayed path as a log line, not a dead build.")]
         [SerializeField] private bool releaseMode;
 
+        [Tooltip("Run wasm-opt -Oz once more over the stripped wasm. Only on a wasm2023 build: the " +
+            "feature set it enables is wasm2023's, and on an older target it could emit instructions " +
+            "the browser floor does not have.")]
+        [SerializeField] private bool secondOptimizePass = true;
+
         public string ProfileDirectory =>
             string.IsNullOrWhiteSpace(profileDirectory) ? "docs" : profileDirectory;
 
@@ -31,5 +36,7 @@ namespace WebSlim.BuildLevers.Core
             string.IsNullOrWhiteSpace(legacyProfilePath) ? "Builds/profiling-report.json" : legacyProfilePath;
 
         public bool ReleaseMode => releaseMode;
+
+        public bool SecondOptimizePass => secondOptimizePass;
     }
 }
