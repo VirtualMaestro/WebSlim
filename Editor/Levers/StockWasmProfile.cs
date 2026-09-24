@@ -1,5 +1,6 @@
 #if UNITY_WEBGL
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.WebGL;
 using WebSlim.BuildLevers.Core;
 
@@ -33,14 +34,23 @@ namespace WebSlim.BuildLevers.Levers
             PlayerSettings.WebGL.enableSubmoduleStrippingCompatibility = false;
 
             UserBuildSettings.codeOptimization = WasmCodeOptimization.RuntimeSpeed;
+
+            // Unity's defaults for a new IL2CPP project: 'Optimize for runtime speed', and Minimal
+            // stripping, which has been the IL2CPP default since 2021.2.
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL,
+                Il2CppCodeGeneration.OptimizeSpeed);
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL,
+                ManagedStrippingLevel.Minimal);
             AssetDatabase.SaveAssets();
 
             new WebSlimLog().Info("Stock Web player settings written: exceptionSupport " +
                 $"{PlayerSettings.WebGL.exceptionSupport}, wasm2023 {PlayerSettings.WebGL.wasm2023}, " +
                 $"debugSymbols {PlayerSettings.WebGL.debugSymbolMode}, submoduleStrippingCompatibility " +
                 $"{PlayerSettings.WebGL.enableSubmoduleStrippingCompatibility}, codeOptimization " +
-                $"{UserBuildSettings.codeOptimization}. This is the zero point a levers-on build is " +
-                "measured against.");
+                $"{UserBuildSettings.codeOptimization}, il2cppCodeGeneration " +
+                $"{PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.WebGL)}, managedStripping " +
+                $"{PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.WebGL)}. This is the zero " +
+                "point a levers-on build is measured against.");
         }
     }
 }

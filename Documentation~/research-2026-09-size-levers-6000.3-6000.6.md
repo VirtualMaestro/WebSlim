@@ -53,7 +53,7 @@ Wasm — самый большой файл референсного билда.
 - **Механизм** [SRC, `BeeBuildPostprocessor.cs`]: `EnableFullGenericSharing = il2cppCodeGeneration == OptimizeSize`.
   Вместо копии кода на каждый value-type-generic (`List<int>`, LINQ по структурам, `UniTask<T>`)
   генерируется одна общая версия.
-- **Сейчас:** `SizeReport` только печатает значение, L1 его не выставляет.
+- **Статус:** с 0.5.0 L1 выставляет его (`wasmProfile.optimizeCodeSize`). Пара ещё не измерена.
 - **Ожидание:** [COMM] у Aras на 6.0.23 шаг «High stripping + Faster (smaller) builds + None exceptions +
   Table» дал 5,6 → 3,8 MB wasm суммарно, не изолированно. Unity рекомендует эту настройку для Web [SNIP,
   web-optimization-player].
@@ -63,6 +63,8 @@ Wasm — самый большой файл референсного билда.
 - **Кандидат в L1.**
 
 ### C2. Managed Stripping Level = High
+
+- **Статус:** с 0.5.0 L1 выставляет его (`wasmProfile.highManagedStripping`). Пара ещё не измерена.
 
 - **Как уровень передаётся линкеру** [SRC]: `High → --rule-set=Experimental`,
   `Medium → Aggressive`, `Low → Conservative`.

@@ -2,6 +2,36 @@
 
 All notable changes to `com.virtualmaestro.webslim` are recorded here.
 
+## [0.5.0] — 2026-09-24
+
+L1 now owns two more player settings. A project that updates builds a different player: that is
+the point, and it is why this is a minor version.
+
+### Changed
+
+- **L1 sets IL2CPP code generation to `OptimizeSize`** ("Optimize for code size and build time"),
+  which turns on full generic sharing, and **managed stripping to `High`**. Both are on by default
+  and each has its own opt-out, `wasmProfile.optimizeCodeSize` and
+  `wasmProfile.highManagedStripping`. Opting out leaves the host's own value in place rather than
+  choosing another one. Both appear in the `WasmProfile:` log line with before/after values, and
+  either one differing is enough for L1 to report `Applied`.
+- **`StockWasmProfile.Apply` resets both** to Unity's defaults for a new IL2CPP project,
+  `OptimizeSpeed` and `Minimal`. Without that a levers-off build would quietly keep what L1 wrote
+  on the previous build, which is the failure `StockWasmProfile` exists to prevent. A zero point
+  taken with 0.4.x is therefore not a zero point for 0.5.0.
+
+### Not measured
+
+- Neither setting has a matched pair on the reference project yet. The L1 figure in the README
+  predates them and says so. High stripping breaks reflection-only code at runtime with a build
+  that succeeds, so the README asks for one full play-through and a re-recorded L2 profile after
+  enabling it.
+
+### Added
+
+- `Documentation~/research-2026-09-size-levers-6000.3-6000.6.md`: research on further size levers
+  for 6000.3 and 6000.6 — hypotheses for matched pairs, not a catalogue.
+
 ## [0.4.2] — 2026-09-23
 
 Documentation only. No code changed since 0.4.0.

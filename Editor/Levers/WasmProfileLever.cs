@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.WebGL;
 using WebSlim.BuildLevers.Core;
 using WebSlim.BuildLevers.Guard;
@@ -10,7 +11,8 @@ namespace WebSlim.BuildLevers.Levers
 {
     /// <summary>
     /// L1 — the wasm release profile: no exception support, size-oriented LTO, no debug symbols,
-    /// and optionally the wasm2023 target. Measured on this test bed at -9.8 % wasm.
+    /// IL2CPP code generation for size, High managed stripping, and optionally the wasm2023
+    /// target. Measured on this test bed at -9.8 % wasm, before the last two were added.
     /// <para>
     /// It is the cheapest lever to port and the widest in reach, because it is pure player
     /// settings. It also carries the only consequence in its phase that is not about size: wasm2023
@@ -55,11 +57,19 @@ namespace WebSlim.BuildLevers.Levers
             var wasWasm2023 = _access.Wasm2023;
             var wasSymbols = _access.DebugSymbolMode;
             var wasOptimization = _access.CodeOptimization;
+            var wasCodeGeneration = _access.Il2CppCodeGeneration;
+            var wasStripping = _access.ManagedStrippingLevel;
 
             var wantExceptions = profile.DisableExceptions
                 ? WebGLExceptionSupport.None
                 : wasExceptions;
             var wantWasm2023 = profile.AllowBrowserFloorRaise ? true : wasWasm2023;
+            var wantCodeGeneration = profile.OptimizeCodeSize
+                ? Il2CppCodeGeneration.OptimizeSize
+                : wasCodeGeneration;
+            var wantStripping = profile.HighManagedStripping
+                ? ManagedStrippingLevel.High
+                : wasStripping;
 
             // L2 needs the symbols for the build it is about to strip; L1 would otherwise take
             // them away between the two, and the strip pass then refuses a build that looks
@@ -70,6 +80,8 @@ namespace WebSlim.BuildLevers.Levers
             _access.Wasm2023 = wantWasm2023;
             _access.DebugSymbolMode = wantSymbols;
             _access.CodeOptimization = WasmCodeOptimization.DiskSizeLTO;
+            _access.Il2CppCodeGeneration = wantCodeGeneration;
+            _access.ManagedStrippingLevel = wantStripping;
             _access.Save();
 
             log.Verbose("WasmProfile: " +
@@ -78,7 +90,9 @@ namespace WebSlim.BuildLevers.Levers
                 $"allowBrowserFloorRaise={profile.AllowBrowserFloorRaise}), " +
                 $"debugSymbols {wantSymbols} ({_Change(wasSymbols, wantSymbols)}" +
                 $"{(WebSlimSession.KeepDebugSymbols ? ", kept for a submodule-stripping build" : string.Empty)}), " +
-                $"codeOptimization DiskSizeLTO ({_Change(wasOptimization, WasmCodeOptimization.DiskSizeLTO)}).");
+                $"codeOptimization DiskSizeLTO ({_Change(wasOptimization, WasmCodeOptimization.DiskSizeLTO)}), " +
+                $"il2cppCodeGeneration {wantCodeGeneration} ({_Change(wasCodeGeneration, wantCodeGeneration)}), " +
+                $"managedStripping {wantStripping} ({_Change(wasStripping, wantStripping)}).");
 
             if (profile.AllowBrowserFloorRaise == false)
                 log.Warn("L1: wasm2023 left off; enabling it raises the browser floor to " +
@@ -87,7 +101,9 @@ namespace WebSlim.BuildLevers.Levers
             var unchanged = wasExceptions == wantExceptions &&
                 wasWasm2023 == wantWasm2023 &&
                 wasSymbols == wantSymbols &&
-                wasOptimization == WasmCodeOptimization.DiskSizeLTO;
+                wasOptimization == WasmCodeOptimization.DiskSizeLTO &&
+                wasCodeGeneration == wantCodeGeneration &&
+                wasStripping == wantStripping;
 
             return unchanged ? LeverOutcome.NothingToDo : LeverOutcome.Applied;
         }

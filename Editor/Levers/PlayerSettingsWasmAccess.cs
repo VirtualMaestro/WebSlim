@@ -1,5 +1,6 @@
 #if UNITY_WEBGL
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.WebGL;
 
 namespace WebSlim.BuildLevers.Levers
@@ -36,6 +37,18 @@ namespace WebSlim.BuildLevers.Levers
         {
             get => UserBuildSettings.codeOptimization;
             set => UserBuildSettings.codeOptimization = value;
+        }
+
+        public Il2CppCodeGeneration Il2CppCodeGeneration
+        {
+            get => PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.WebGL);
+            set => PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, value);
+        }
+
+        public ManagedStrippingLevel ManagedStrippingLevel
+        {
+            get => PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.WebGL);
+            set => PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, value);
         }
 
         public void Save() => AssetDatabase.SaveAssets();

@@ -37,7 +37,7 @@ broke" distinguishable from "Unity fixed it".
 Add it to `Packages/manifest.json`:
 
 ```json
-"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.4.2"
+"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.5.0"
 ```
 
 Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the
@@ -75,7 +75,7 @@ of its tests while reporting **exit code 0 and a passing run**. To see them, add
 "testables": [ "com.virtualmaestro.webslim" ]
 ```
 
-89 EditMode tests, no scene and no play mode required.
+92 EditMode tests, no scene and no play mode required.
 
 ## The levers
 
@@ -102,9 +102,14 @@ without the levers. A number without an editor version is a false claim waiting 
 
 ### L1 — wasm release profile
 
-**Removes:** exception-handling code, debug symbols, and unoptimised code size.
-`exceptionSupport = None`, `debugSymbolMode = Off`, `codeOptimization = DiskSizeLTO`, and
-optionally `wasm2023`.
+**Removes:** exception-handling code, debug symbols, unoptimised code size, per-type copies of
+generic code, and managed code nothing statically reaches. `exceptionSupport = None`,
+`debugSymbolMode = Off`, `codeOptimization = DiskSizeLTO`, IL2CPP code generation `OptimizeSize`,
+managed stripping `High`, and optionally `wasm2023`.
+
+**Not yet measured:** the IL2CPP code generation and managed stripping settings were added in
+0.5.0, after the −871,100 B above was measured. Their worth needs its own matched pair, with
+`StockWasmProfile.Apply` run before the zero-point half — it now resets both.
 
 **Mechanism:** player settings, written to the global settings during the build's preprocess
 callback. A build profile carrying serialized overrides silently shipped a 33 MB wasm on the
@@ -116,6 +121,18 @@ build while it is off. `exceptionSupport = None` is equally aggressive in a diff
 exception kills the player instead of being caught. It is on by default because that is the measured
 configuration; turn it off with `wasmProfile.disableExceptions`.
 
+**⚠ Generic code gets slower.** `OptimizeSize` ("Optimize for code size and build time") turns on
+IL2CPP full generic sharing: one shared body per generic instead of one per value type. Code that
+leans on value-type generics in hot loops pays for it at runtime. Turn it off with
+`wasmProfile.optimizeCodeSize`.
+
+**⚠ High stripping fails at runtime, not at build time.** Anything reached only through reflection,
+`SendMessage`, a string type name, or a type that only appears inside an asset bundle is removed
+unless a `link.xml` or `[Preserve]` keeps it, and the build succeeds either way. A `link.xml`
+inside a *package* is not read by the linker; it has to live under `Assets/`. Play every scene of
+the build once after enabling it, and re-record the L2 profile: the code the profile was recorded on
+has changed. Turn it off with `wasmProfile.highManagedStripping`.
+
 **Precondition:** a non-development WebGL build.
 
 **How it fails silently:** `codeOptimization` lives in `Library/EditorUserBuildSettings.asset`,
@@ -123,7 +140,8 @@ which is per-machine and not committed, so a fresh clone or a CI runner starts w
 writes it every build rather than trusting it.
 
 **How to verify it paid:** the wasm size, and the one-line `WasmProfile:` entry in the build log
-naming all four settings with their before/after values.
+naming all six settings with their before/after values. The size report's header prints the
+code generation and stripping level the build actually used.
 
 **The guard cannot check L1** — it changes code generation, not the asset set — so it declares
 nothing and takes the "declares nothing the guard can check" warning. That is correct and expected.
