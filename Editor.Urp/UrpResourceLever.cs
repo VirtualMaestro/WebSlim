@@ -10,7 +10,7 @@ namespace WebSlim.BuildLevers.Urp
 {
     /// <summary>
     /// L3 — the URP resource containers that ship in every player build because nothing strips
-    /// them. The lever owns the three strippers in <c>UrpResourceStrippers.cs</c>; Core discovers
+    /// them. The lever owns the two strippers in <c>UrpResourceStrippers.cs</c>; Core discovers
     /// those itself, so this type decides whether they are active and reports what they did.
     /// <para>
     /// L3 is also the only lever in the catalogue whose worth on URP 17.6 is an open question: the
@@ -84,13 +84,11 @@ namespace WebSlim.BuildLevers.Urp
         /// Empty, and measured rather than assumed.
         /// <para>
         /// The obvious claim — "the assets these containers referenced must now be absent" — is
-        /// false. On URP 17.6 all three containers are genuinely removed (the strippers say so, and
-        /// Core's stripping dump agrees), and <c>HDRDebugView.shader</c>,
-        /// <c>DebugReplacement.shader</c>, the three <c>Shaders/XR/*</c> shaders and the two VRS
-        /// shaders still ship: they have a second referrer. RISK-008 predicted exactly this for the
-        /// debug shaders — <c>UniversalRenderPipelineDebugShaders.isAvailableInPlayerBuild</c> is
-        /// <c>#if DEVELOPMENT_BUILD || UNITY_EDITOR</c>, which is evaluated in the Editor at build
-        /// time and is therefore always true.
+        /// false. On URP 17.6 the XR, VRS and debug-shader containers are all genuinely absent from
+        /// the player (the last one removed by URP itself; Core's stripping dump agrees), and
+        /// <c>HDRDebugView.shader</c>, <c>DebugReplacement.shader</c>, the three
+        /// <c>Shaders/XR/*</c> shaders and the two VRS shaders still ship: they have a second
+        /// referrer.
         /// </para>
         /// <para>
         /// Removing a container does not imply the absence of what it referenced, so L3 declares
@@ -107,8 +105,8 @@ namespace WebSlim.BuildLevers.Urp
 
             context.Log.Verbose($"L3: {nameof(UniversalRenderPipelineRuntimeXRResources)} — will be " +
                 "removed (XR shaders never run on Web).");
-            context.Log.Verbose($"L3: {nameof(UniversalRenderPipelineDebugShaders)} — will be " +
-                "removed (consumers use TryGet, and isAvailableInPlayerBuild is Editor-evaluated).");
+            context.Log.Verbose($"L3: {nameof(UniversalRenderPipelineDebugShaders)} — left to " +
+                "URP, which removes it from a release build itself since 17.6.");
             context.Log.Verbose($"L3: {nameof(VrsRenderPipelineRuntimeResources)} — " +
                 (TargetsWebGpu
                     ? "kept (WebGPU is a target and Vrs.InitializeResources dereferences it)."

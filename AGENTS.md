@@ -49,6 +49,7 @@ All are `public static void`, callable via `-executeMethod`.
 | `WebSlim.BuildLevers.Tools.PreconditionTestGenerator.Generate` | Writes L4's precondition test into the host project. L4 refuses to run until it exists |
 | `WebSlim.BuildLevers.TextMeshPro.FontAtlasRebuilder.Rebuild` | L6, a tool rather than a build lever |
 | `WebSlim.BuildLevers.Guard.LeverGuard.ExplainLastRun` | Why the guard passed or failed |
+| `WebSlim.BuildLevers.Levers.UiToolkitLever.Restore` | Puts back the package files L11 rewrote, if a build left them rewritten |
 
 ## Assemblies and gating
 
@@ -66,7 +67,8 @@ If a lever appears to do nothing, check its assembly is compiled at all before d
 
 Not every lever is a pre-build callback. L9 (Brotli window 24) runs after the build, and again at
 the end of L2's strip pass. L10 (3D physics backend off) is opt-in through `disable3dPhysics`, and it
-persists a project setting, as L1 does.
+persists a project setting, as L1 does. L11 (UI Toolkit out) is opt-in through `stripUiToolkit` and
+persists nothing: it rewrites package files for the length of the build and restores them.
 
 ## The guard
 
@@ -85,3 +87,8 @@ reasons the build gives for each one.
 - Do not compare submodule **counts** across editor versions — the taxonomy changes; only wasm bytes
   compare.
 - Do not edit anything under `Library/PackageCache` — it is non-deterministic and lost on resolve.
+  **One exception, L11**, which cannot work any other way: it rewrites package asmdefs and two
+  Input System sources for the length of a build. The conditions are the rule: a copy on disk
+  and a `pending-restore.txt` line before each write, and a restore in the same process. Do not
+  add a restore trigger that an Asset Import Worker can reach — a worker loads the editor domain
+  in the middle of a build, and it put the files back before the player compiled.

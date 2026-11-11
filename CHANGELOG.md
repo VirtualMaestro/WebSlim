@@ -2,6 +2,37 @@
 
 All notable changes to `com.virtualmaestro.webslim` are recorded here.
 
+## [0.7.0] — 2026-11-11
+
+A new opt-in lever, L11, and the minimum editor moves to Unity 6000.6. On the reference project,
+6000.6.8f1, stripping-tool 1.4.0: zero point 11,489,932 B, all levers without L11 6,076,441 B
+(−47.1 %), with L11 5,280,484 B (−54.0 %). EditMode passes on 6000.6.8f1 (12 URP tests, 133 core
+tests). Not verified: an install outside the reference project.
+
+### Added
+
+- **L11 — UI Toolkit out (opt-in, `stripUiToolkit`).** −795,957 B (−13.1 %), 36 → 32 engine
+  modules. For the length of a build it rewrites package asmdefs and two Input System sources under
+  `Library/PackageCache`, excludes the `UIElements` module and trims its linker roots, then restores
+  every file — also after a failed build. `UiToolkitLever.Restore` is the manual entry point. The
+  mechanism is `media.lightside.lean`'s (MIT). Not verified: touch, an Input System version other
+  than 1.20.1.
+
+### Changed
+
+- **Breaking: `"unity": "6000.6"`** (was `6000.3`). Every current number in the README was measured
+  on 6000.6.x; on 6000.3 the package was only ever seen to compile and pass its tests. A project on
+  6000.3 stays on the `v0.6.0` tag.
+- **`WEBSLIM_URP` needs URP 17.6.0** (was 17.0.0). On an older URP the `Editor.Urp` assembly is not
+  compiled, so L3 and L4 are absent instead of running against a container layout they were not
+  measured on.
+
+### Removed
+
+- **L3's `DebugShadersStripper`.** URP 17.6 removes `UniversalRenderPipelineDebugShaders` from a
+  release build itself, so the stripper removed nothing and L3's log counted three containers where
+  it took two (single-lever pair on 6000.6.2f1, 2026-09-23).
+
 ## [0.6.0] — 2026-09-24
 
 Two new levers, a second optimisation pass in L2, and a fix for L2 stripping the wrong build. On the

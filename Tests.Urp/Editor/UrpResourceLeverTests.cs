@@ -78,10 +78,10 @@ namespace WebSlim.BuildLevers.Urp.Tests
                 "A fresh run must not inherit the previous build's containers, or the L3 verdict " +
                 "reports an effect that did not happen this time.");
 
-            UrpStripSession.RecordStripped("UniversalRenderPipelineDebugShaders");
+            UrpStripSession.RecordStripped("UniversalRenderPipelineRuntimeXRResources");
 
             Assert.That(UrpStripSession.Stripped(),
-                Does.Contain("UniversalRenderPipelineDebugShaders"));
+                Does.Contain("UniversalRenderPipelineRuntimeXRResources"));
 
             UrpStripSession.Reset();
         }

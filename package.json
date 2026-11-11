@@ -1,9 +1,9 @@
 {
   "name": "com.virtualmaestro.webslim",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "displayName": "WebSlim Build Levers",
   "description": "Measured Unity Web build-size levers, with a guard that fails the build when a lever stops paying.",
-  "unity": "6000.3",
+  "unity": "6000.6",
   "keywords": ["webgl", "web", "build size", "stripping", "urp"],
   "dependencies": {}
 }

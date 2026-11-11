@@ -31,22 +31,8 @@ namespace WebSlim.BuildLevers.Urp
         }
     }
 
-    internal sealed class DebugShadersStripper
-        : IRenderPipelineGraphicsSettingsStripper<UniversalRenderPipelineDebugShaders>
-    {
-        public bool active => UrpStripSession.Active;
-
-        /// <summary>
-        /// Its <c>isAvailableInPlayerBuild</c> is <c>#if DEVELOPMENT_BUILD || UNITY_EDITOR</c>,
-        /// which is evaluated in the Editor and is therefore always true; consumers
-        /// (<c>DebugHandler</c>, <c>UniversalRenderer</c>) use <c>TryGet</c>.
-        /// </summary>
-        public bool CanRemoveSettings(UniversalRenderPipelineDebugShaders settings)
-        {
-            UrpStripSession.RecordStripped(nameof(UniversalRenderPipelineDebugShaders));
-            return true;
-        }
-    }
+    // No stripper for UniversalRenderPipelineDebugShaders: URP 17.6, the package's floor, removes
+    // that container from a release build itself (single-lever pair, 6000.6.2f1, 2026-09-23).
 
     internal sealed class VrsResourcesStripper
         : IRenderPipelineGraphicsSettingsStripper<VrsRenderPipelineRuntimeResources>

@@ -37,7 +37,7 @@ broke" distinguishable from "Unity fixed it".
 Add it to `Packages/manifest.json`:
 
 ```json
-"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.6.0"
+"com.virtualmaestro.webslim": "https://github.com/VirtualMaestro/WebSlim.git#v0.7.0"
 ```
 
 Pin a tag. A bare URL tracks the default branch and re-resolves to whatever is on it, which is the
@@ -49,8 +49,9 @@ that fails the build.
 
 ### Requirements
 
-Unity 6 (`6000.3` or newer) and a Web build target. Verified on **6000.3.24f1 / URP 17.3**,
-**6000.6.1f1 / URP 17.6** and **6000.6.2f1 / URP 17.6**.
+Unity `6000.6` or newer and a Web build target. Measured on **6000.6.1f1**, **6000.6.2f1** and
+**6000.6.3f1**, all URP 17.6. Releases up to 0.6.0 also installed on 6000.3.24f1 / URP 17.3; that
+editor is no longer supported, and a project on it stays on the `v0.6.0` tag.
 
 The core Editor assembly (`WebSlim.BuildLevers.Editor`) **references nothing** and runs on
 `UnityEditor.Build.Reporting` alone, so it installs into a project that has no URP, no Web Stripping
@@ -59,7 +60,7 @@ is present, resolved through `versionDefines`:
 
 | Assembly | Needs | Adds |
 |---|---|---|
-| `…Editor.Urp` | `com.unity.render-pipelines.universal` ≥ 17.0 | L3, L4 |
+| `…Editor.Urp` | `com.unity.render-pipelines.universal` ≥ 17.6 | L3, L4 |
 | `…Editor.WebStripping` | `com.unity.web.stripping-tool` ≥ 1.3.0 | L2's build/profile/strip loop |
 | `…Editor.TextMeshPro` | `com.unity.ugui` ≥ 2.0 | the font atlas rebuilder (L6) |
 
@@ -101,6 +102,7 @@ without the levers. A number without an editor version is a false claim waiting 
 | L5 skybox / lighting data | `unity_builtin_extra` 538,829 to 6,476 B | guard + report |
 | L6 font atlas | −197 KB uncompressed, −54 KB on the wire | report category |
 | L10 3D physics backend off (opt-in) | −500,653 B (−7.6 %) on 6000.6.2f1, 2D project | wasm size, the `L10:` log line |
+| L11 UI Toolkit out (opt-in) | −795,957 B (−13.1 %) on 6000.6.8f1, after the L2 pass, uGUI-only 2D project | the engine-module guard, the `L11:` log lines |
 | L9 Brotli window 24 | −110,541 B on 6000.6.2f1 (wasm −107,952, `.data` −2,589) | file sizes, the `L9:` log line |
 
 ### L1 — wasm release profile
@@ -200,12 +202,13 @@ backups before it builds.
 
 ### L3 — URP resource containers
 
-**Removes:** `UniversalRenderPipelineRuntimeXRResources`, `UniversalRenderPipelineDebugShaders`,
-and — only when WebGPU is not a target graphics API — `VrsRenderPipelineRuntimeResources`, together
-with everything they reference.
+**Removes:** `UniversalRenderPipelineRuntimeXRResources` and — only when WebGPU is not a target
+graphics API — `VrsRenderPipelineRuntimeResources`. `UniversalRenderPipelineDebugShaders` is left to
+URP, which removes it from a release build itself since 17.6; the stripper L3 carried for it up to
+0.6.0 is gone.
 
 **Mechanism:** `IRenderPipelineGraphicsSettingsStripper<T>`, the sanctioned Core hook. Consumers of
-all three null-check (`TryGet`), which is why these three and no others.
+both null-check (`TryGet`), which is why these two and no others.
 
 **⚠ Never strip `UniversalRenderPipelineRuntimeTextures`.**
 `UniversalRenderPipeline.SetupPerFrameShaderConstants` dereferences `bayerMatrixTex` on it **every
@@ -216,8 +219,8 @@ if a stripper for it is ever added.
 stripper early-returns, including these, and the lever would report `Applied` while doing nothing —
 so it refuses instead, naming the setting.
 
-**How it fails silently:** the container layout moved between URP 17.3 and 17.6 (`m_RuntimeSettings`
-emptied, the SSAO container renamed). The lever therefore does not claim its own outcome: it arms
+**How it fails silently:** the container layout moves between URP releases — between 17.3 and 17.6
+`m_RuntimeSettings` was emptied and the SSAO container renamed. The lever therefore does not claim its own outcome: it arms
 the strippers, and a post-build callback asks them what they actually removed, downgrading the
 outcome to `NothingToDo` and dropping the deny entries if the answer is nothing.
 
@@ -235,9 +238,10 @@ are not nearly empty.
 
 **Re-measured on 6000.6.2f1 (2026-09-23):** L3 alone, as a single-lever pair. With it, two
 containers leave the player, not three: URP 17.6 already strips `UniversalRenderPipelineDebugShaders`
-from a release build by itself, so L3's `removed 3` log line counts one container it did not need
+from a release build by itself, so L3's `removed 3` log line counted one container it did not need
 to remove. The same 1528 packed sources ship either way, and the settings asset shrinks by 624 B.
-wasm is byte-identical.
+wasm is byte-identical. That third stripper was deleted when the floor moved to 6000.6; a build
+with the two remaining strippers has not been measured yet.
 
 ### L4 — shader variant stripping
 
@@ -354,6 +358,59 @@ it. It does not switch the backend back itself, because that is the project's de
 
 **The guard cannot check L10:** PhysX is engine code, not an asset.
 
+### L11 — UI Toolkit out (opt-in)
+
+**Removes:** the `UIElements` engine module and what only it needs (`HierarchyCore`, `InputForUI`,
+`Properties` on 6000.6). Unity links it into every player, also one that draws with uGUI only,
+because uGUI, Core RP, URP and the Input System each reach it.
+
+**Mechanism, for the length of one build, nothing persisted:**
+
+1. The `versionDefines` entries that name `com.unity.modules.uielements` are removed from the
+   asmdefs of registry packages, so `PACKAGE_UITOOLKIT`, `ENABLE_UIELEMENTS_MODULE` and the like are
+   not set and the code behind them is not compiled.
+2. The Input System's `UIElements.PointerId` constants are replaced with their integer values. In
+   1.20.1 there are seven uses in two files, and they are the only UI Toolkit use in its player code.
+3. The module's inclusion is set to `ForceExclude` through the internal
+   `UnityEditor.ModuleMetadata`. Any use that is left is then a **compiler error naming its file**,
+   not a build that quietly keeps the module.
+4. The roots for `UnityEngine.UIElementsModule` are removed from `TypesInScenes.xml` and
+   `SerializedTypes.xml` before UnityLinker reads them. URP's global settings reference the
+   `PanelSettings` of the runtime Rendering Debugger, and that asset alone roots the module.
+
+Steps 1 and 2 **rewrite files under `Library/PackageCache`**. Each file is copied to
+`Library/WebSlim/uitoolkit/` first and listed in `pending-restore.txt`. The restore runs when the
+build ends, when the editor quits (a failed batchmode build), on the next editor load, and by hand
+with `-executeMethod WebSlim.BuildLevers.Levers.UiToolkitLever.Restore`. If none of that helps,
+delete `Library/PackageCache`; Unity fetches the packages again.
+
+**⚠ Opt-in, because it fails silently.** A UI Toolkit panel in such a player draws nothing, and the
+runtime Rendering Debugger is gone. Turn it on with `stripUiToolkit`. The lever refuses when
+`Assets/` holds a `.uxml`, `.uss`, `.tss` or `PanelSettings` asset outside an `Editor` folder, and
+when the editor does not expose the module setting. Embedded and local packages are not rewritten:
+their UI Toolkit use shows as a compiler error, which is yours to guard.
+
+**Measured on 6000.6.8f1, reference 2D project, every other lever on and the L2 pass in release
+mode:** 6,076,441 → 5,280,484 B for the build, −795,957 B, −13.1 % (wasm 4,173,012 → 3,697,466 B,
+`.data` 1,728,064 → 1,407,684 B), 36 → 32 engine modules. Played headless: the menu and all three
+demos, pointer clicks, back to the menu. The L2 profile recorded with UI Toolkit in the player
+replayed onto the player without it (wasm −36.7 %) and that build is the one that was played.
+Step 4 removed nothing on this project: with the module excluded the root files did not name it.
+
+**A build that fails puts the files back too.** Measured: a build forced to fail in `-batchmode`
+logged `L11: restored 6 file(s), triggered by the editor quitting`, and all six files were
+byte-identical to before, timestamps included.
+
+**How to verify it paid:** remove `UIElements Module`, `HierarchyCore Module`, `InputForUI Module`
+and `Properties Module` from `allowedEngineModules`. The module guard then fails any build they
+return to.
+
+**Not verified:** touch input; an Input System version other than 1.20.1; a project that has UI
+Toolkit content of its own, beyond the refusal; an interactive (not batchmode) failed build.
+
+The mechanism is the one of [`media.lightside.lean`](https://github.com/LightSideKittens/media.lightside.leanbuild)
+(MIT). The Input System rewrite and the same-process restore are additions.
+
 ### L9 — Brotli window 24
 
 **Removes:** transport bytes. Unity compresses the build with its bundled `brotli` at the encoder's
@@ -421,9 +478,8 @@ a comparison point. The reference project's 6.3 baseline was 8,915,369 B and its
 - **L7 — Rendering Debugger assets.** Redundant from Core 17.6, which deleted
   `Runtime/Debugging/Prefabs` and moved the Rendering Debugger to UI Toolkit; the assets it used to
   hide (`DebugUICanvas.prefab`, `PerfectDOSVGA437.ttf`, ~79 KB) no longer ship at all. The mechanism
-  is worth knowing on 6.3 and 6.5: rename a package's `Resources` folder to `Resources~` for the
-  duration of the build — Unity skips anything ending in `~` — and rename it back afterwards. Keep
-  the sibling folders; `Prefabs/Scripts` holds types the pipeline itself uses.
+  outlives the lever: rename a package's `Resources` folder to `Resources~` for the duration of the
+  build — Unity skips anything ending in `~` — and rename it back afterwards.
 - **A build-mode toggle.** The reference project removes its own tooling packages before a player
   build. That is host-specific plumbing, not a size lever.
 - **`decompressionFallback` off.** It is worth **90,892 B of `loader.js`** (−58,161 B after Brotli)

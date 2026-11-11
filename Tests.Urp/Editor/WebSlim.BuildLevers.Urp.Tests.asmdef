@@ -26,7 +26,7 @@
     "versionDefines": [
         {
             "name": "com.unity.render-pipelines.universal",
-            "expression": "17.0.0",
+            "expression": "17.6.0",
             "define": "WEBSLIM_URP"
         }
     ],

@@ -57,6 +57,12 @@ namespace WebSlim.BuildLevers.Core
             "lever still refuses if any scene or prefab carries a 3D physics component.")]
         [SerializeField] private bool disable3dPhysics;
 
+        [Tooltip("L11: keep UI Toolkit out of the player. Off by default: any UI Toolkit panel and " +
+            "the runtime Rendering Debugger stop working. For the length of the build the lever " +
+            "rewrites package files under Library/PackageCache and puts them back when it ends. It " +
+            "refuses if Assets/ holds a UXML, USS or PanelSettings asset.")]
+        [SerializeField] private bool stripUiToolkit;
+
         [Tooltip("Engine modules this project expects in its player, e.g. Core, UI, Physics2D. A build " +
             "that links a module not on the list is a guard violation, with the reasons the build " +
             "gives for it. Empty: no check, the size report still lists every module and why.")]
@@ -81,6 +87,8 @@ namespace WebSlim.BuildLevers.Core
         public int BrotliWindow => brotliWindow;
 
         public bool Disable3dPhysics => disable3dPhysics;
+
+        public bool StripUiToolkit => stripUiToolkit;
 
         public IReadOnlyList<string> AllowedEngineModules => allowedEngineModules;
 
